@@ -44,13 +44,13 @@ Root另做一次纯函数正常候选及3691字合成嵌套坏结构核对，正
 
 DS会话32f9eac9-e08f-43ef-880f-b53c636a0b78 find61006/do69910/具体返工71568均正常0，宿主文档check各一次过。Root读完整报告、抽查准入true/23节点24边、假平台单LLM轨迹和部分legacy夹具，纠正Windows命令与已交付/边界列回欠交等表述。32行/链接/数字独立核过，PowerShell模板只做AST语法解析通过未执行。Root已签收docs/release-acceptance-report-20261129.md第9节，仅本轮记录/报告，不是全32业务签收；README/CHANGELOG已更新，raw work不Git。无产品源码修改或重新部署。
 
-408方案验收已通过、待源提交后关闭：用户继续要求DeepSeek做/Root验收。DS同会话f50dbb8a-c3f9-4af5-a03e-51a6d2b56ad9，两次find15129/79643、do85932、具体返工50396/73830均正常0，最终宿主固定边界/链接check实际一次过。Root完整读文档/两轮完整diff并抽查main/planning/providers与普通UI。原拟含平台范围因正常UI没有按批管理/资源硬计数，缩为真实产品模型+正常页面双静态交付，不复制旧执行器/新增框架、不改产品。
+408已done，源af9d251faa0b7acb6b97ff40a5d984acf6d0b9d0存在，409为need-user：用户继续要求DeepSeek做/Root验收。DS同会话f50dbb8a-c3f9-4af5-a03e-51a6d2b56ad9，两次find15129/79643、do85932、具体返工50396/73830均正常0，最终宿主固定边界/链接check实际一次过。Root完整读文档/两轮完整diff并抽查main/planning/providers与普通UI。原拟含平台范围因正常UI没有按批管理/资源硬计数，缩为真实产品模型+正常页面双静态交付，不复制旧执行器/新增框架、不改产品。
 
 Root私有S/preflight-normal-user409.py只读成功一次；D/work/normal-user409-preflight-result.json是公开安全摘要，S/normal-user409-preflight-baseline.json是私有哈希基线，均不能覆写。实际4本机GET，0.414/health200、27Task/2provider/10env、旧12根和965保持；settings3/10/1，source token a0a76cc2841bfb1ca09afcf4e95a1c3e7b0edab80350c830098a8f4493ab7ea9，provider9513f594-c256-46b7-882a-35d9871bf9d0/legacy configuration_revision=null/has_key，公开stamp f9950b9f3c6b5a665a171ecfb3e84af2490c459e1531993583cd81e6ef165816，单价input.3/cached.006/output1.2 USD每百万。没有解密Key。
 
 Root私有review-normal-user409-cases.py独立提取最终六例七轮，现有validate_test_cases返回valid=true/errors=[]，完整JSON编辑器数组契约通过；最终回执D/work/normal-user409-final-cases-root-review.log。文档第15节为Root元数据签收，案例原文未改；没有运行样例/真实UI或模型。之前704137d9版本的纯检查另留normal-user409-cases-root-review.log，不覆盖。
 
-下一步409需要一次新直接批准：docs/normal-user409-model-plan-20261129.md。新Task1“Sierra普通页面真实生成改版验收409”/advanced-chat/environment=None，正常UI先保存基础配置/助手选择及新Task累计预算.300，再3消息+2规划，正常5HTTP/最多11（各6000输出tokens/120s，每plan最多4HTTP，现有JSON解析或已指出Python语句头缺冒号受限修复也算；确定性normalize占修复数但不HTTP）。全局3/10/1不改、每plan10min，整批60min。新拟保守模型57→68、模型估算账本3.355473652→3.655473652，实际settled另列，.300非账单硬顶；旧槽/费用unknown不退借。
+下一步409需要一次新直接批准：docs/normal-user409-model-plan-20261129.md，源af9d251，最终文档SHA7a1e7f3689edf8319b6f63174b3dcf74b9bfa0210ad75225bff93c27d108d8db。新Task1“Sierra普通页面真实生成改版验收409”/advanced-chat/environment=None，正常UI先保存基础配置/助手选择及新Task累计预算.300，再3消息+2规划，正常5HTTP/最多11（各6000输出tokens/120s，每plan最多4HTTP，现有JSON解析或已指出Python语句头缺冒号受限修复也算；确定性normalize占修复数但不HTTP）。全局3/10/1不改、每plan10min，整批60min。新拟保守模型57→68、模型估算账本3.355473652→3.655473652，实际settled另列，.300非账单硬顶；旧槽/费用unknown不退借。
 
 Dify管理/登录/新App/发布/Key/Service/库均0，旧1733/53/各31/154不增；只新Task正常UI和静态包，不碰专用连接。未绑定环境时thinking=false用既有NodeModelPanel对实际存在的LLM/分类器/提取器逐节点正常独立选择，任务级model_parameters没有UI，不能伪称已设。每版最多一次明确小修，保留原候选/diff/代理声明；最终图仅约定两处无答案文案同步，模型原样与人工修正分开。浏览器取件缺证可正常GET核包并单列，不冒称纯UI落盘。
 
