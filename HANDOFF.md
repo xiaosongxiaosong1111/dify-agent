@@ -8,9 +8,9 @@
 
 ## 2. 当前产品与实际交付
 
-27Task/10environment/2provider。目标1154f0c0-5e01-4492-b5c7-97bfbbbc2a61/r8/manual/run_completed，req/config true，App9242435f-e66f-4292-86ba-0834a495dab7。原r7完整模型图订单类型错经DS纯类型纠正并正常手工保存r8，原model图/失败保持，不是自主原样一次通过。原图23节点24边SHA dd71f629c0d6a1e82d8e88aa424341fbe751369fbe0cedf19a9f1b5f44198c69，实际YAML04175a5b3225232d94767b6b1ff4ab88fcdc5522c7e35b0ee60bb97e6361c397。
+27Task/10environment/2provider。当前目标1154f0c0-5e01-4492-b5c7-97bfbbbc2a61/r15/manual/run_completed，req/config true，App e44031f6-99bb-46c8-8cf7-32f52fb4187f；398两版真实通过，详第3节。下面r8旧图与静态包为历史。原r7完整模型图订单类型错经DS纯类型纠正并正常手工保存r8，原model图/失败保持，不是自主原样一次通过。原图23节点24边SHA dd71f629c0d6a1e82d8e88aa424341fbe751369fbe0cedf19a9f1b5f44198c69，实际YAML04175a5b3225232d94767b6b1ff4ab88fcdc5522c7e35b0ee60bb97e6361c397。
 
-384原图静态ZIP cfac1d670ae0643018a4b071a67722f070f16cdb44c43875f9ae0c1c5f68a019；385真实单规划只两处无答案文字增加商品型号，完整候选3940d8496c6ff7c6dd14ddf3b62fb9deeff556114b81ca65b1d437d22976ede5经根严核。388新隔离正常manual保存/修改静态ZIP4be6d04c2e177c68110cd130b5f7ed61671e5b8e5e86507468abf0aad0af3c0e。原包/模型原文/旧候选/历史保持；尚无完整双版真实验收。
+384原图静态ZIP cfac1d670ae0643018a4b071a67722f070f16cdb44c43875f9ae0c1c5f68a019；385真实单规划只两处无答案文字增加商品型号，完整候选3940d8496c6ff7c6dd14ddf3b62fb9deeff556114b81ca65b1d437d22976ede5经根严核。388新隔离正常manual保存/修改静态ZIP4be6d04c2e177c68110cd130b5f7ed61671e5b8e5e86507468abf0aad0af3c0e。原包/模型原文/旧候选/历史保持；398已完成这两张纠正已审图的完整双版真实验收；产品自主质量另核。
 
 Sierra仍0.413.0-bdb32c6761fe3102d582/298文件/PID28040，后端P/.runtime/snapshots/该build/backend，manifestSHA0c43daec829e8fbd0b6ba468ae8be83434f202e9c0ca95b3f7c709521c0db37d。工具/文档改动不重建产品。Docker原16容器已由原服务恢复，Dify1.17.1 API healthy，8080监听；无额外探针请求。部署先核固定快照/PID/执行文件归属，原start/stop，不按端口杀进程。若服务停止用原start.ps1等health200。
 
@@ -18,7 +18,11 @@ Sierra仍0.413.0-bdb32c6761fe3102d582/298文件/PID28040，后端P/.runtime/snap
 
 397本机实现与只读冻结已done，源e5b15d94fba223669d1b62532ce5375ce09a37a5已推且P/D已同步492fb6d交接头。Root正常prepare仅1次成功，新canonical P/work/reviewed-order397，12总文件（manifest列11+self），plan21fab1a796faa1e9115bd1faf9d5973a70f12b7ad8b5f2687693d9039a9df520/manifest0c86dae13ead847e8e4d79b78b6008798fb5c7e6ab6200c068abe71d49088809。独立审计已passed：12逻辑根/944每成员、固定298快照/运行接口/CIM PID28040、Task6225fa08/预算b247/环境0e196f55/provider记录密文保持，旧6run/6diag/策略1/12/45/None未改。没有approval/attempt/worker-started/live-output，没有真实Dify/模型/Key解密；不重跑prepare。详docs/reviewed-order397-freeze-result-20261129.md。S/prepare-reviewed-order397-freeze.py与audit-reviewed-order397-freeze.py已各成功一次；before.json和D/work/root-prepare-result/root-freeze-audit JSON/log原样保持。
 
-当前398 need-user：真实两版新范围须新的直接批准，不把用户“继续”当消费旧395后的新增范围批准。DS文档会话20c4ee0a-5fe0-4c11-a2f3-0b64f1e7d641正常完成并返工一次，Root重读接受：策略在重连后/新派发前更新，provider仅每次正常diagnose上下文临时解密，旧App/run不重放而新图首例新发，业务失败先阻止写入和Service再有限诊断。完整待批docs/reviewed-order397-platform-plan-20261129.md、实际冻结结果及本机结果已齐，格式check不代表语义，Root另完成内容审核。下一核最新GitHub head和P同步，再仅请求一次整批批准；未收到新call_ID/q0及精确答复前禁止approve/run。未授权不修改canonical或复写已成功审计脚本输出；没有实际Codex/网关额度失败。
+398已真实passed并独立审计通过，正常approve/run各1，用户call_8ae91f6235454db783362b93f807e6d2/q0精确批准，S/reviewed-order397-direct-authorization.json保留。真实exec70834 exit0，80GET/登录1/各2资源/14Service/12启动/14trace/双ZIP/101HTTP，助手Key仅内存脱敏14，0Sierra搭建模型/新Task/库/重试。两版各6/6，之前缺号后补号两轮均过。原版App0f3958c8-2107-4a0c-aa0f-ff7f6f9a0c19/r11，改版e44031f6-99bb-46c8-8cf7-32f52fb4187f/r15；ZIP原8717ccdc62de2b1b9ee2375d3144c6639b1755d185a90c6f5d3876edf01b0daf/改32cd022be8e0cf75dcd3490e7b99e38d1d55a81552a6c46927abfa7cf9c167d9。每包5成员含manifest，根重核SHA/字节/原生graph一致。详docs/reviewed-run398-live-result-20261129.md。
+
+Root审计S/audit-reviewed-run398-success.py与seal-reviewed-run398-success.py已各成功一次，不覆盖或重跑输出；P/work/reviewed-run398-after-live-audit.json及D副本/log，旧六run/诊断前缀、五预算/其它对象密文资产、11隔离根/944保持。新seal-after-review.json直接20（19canonical+audit）加自身21，未来965，索引SHA aa71067432056b4750e7c2a7eb460fe6854b945bae7ccac598fc675992e94f27。后续须逐项核新965，不只旧944。398成功包永久消费，原Task累计18启动已满，不能再发第19次或借旧预留。
+
+当前399 pending：按用户持续DS模式继续，仅有界只读核原需求允许明确小错修复和当前产品入口之间的差距。不要凭“模型必须零修正一次原样”制造额外验收条件，也不能把产品外开发代理的两次修图当产品自主修复已验。DS应读必要requirements§11/FR34、产品规划/检查/修复源码与相关现有测试，Root核证据后仅实际缺口入最小实施；0新增产品模型/Dify/真实Key/资源/运行。先提交推送本成果和新队列，再派399。当前无实际Codex或开发网关额度失败。
 
 源17组及实际tool.run成功/首Service技术失败隔离都过；DS code会话3657dbdb-85c6-4623-9ce0-0396be092ada宿主自修1轮后过，Root再次过。成功80GET/1登录/各2资源/14Service/12启动/14diag/14假provider读取/双ZIP/101假HTTP；失败13GET/1登录/各1资源/1Service/0provider读取，消费和保护报告保持。正常目标过渡保存→13主题review→同图重存→确认→build，不改plan_stale/Guard；诊断首轮注入检查计数误写7已修1，完整链14不变。工具改动不部署产品。
 
@@ -52,9 +56,9 @@ Root将397外部具体派单交DS新目录：复用390全双版流程、393精�
 
 ## 5. 费用与凭据
 
-保守模型57/管理1730/登录52/App发布Key各30/Service148，模型估算账本3.355473652 USD。旧模型unknown/settled/所有未派发保留不借退；95unknown.0188541及旧槽保持。385唯一模型新增settled.009037272（配置估算非账单），生产五项账本未写，隔离复制旧五项不重算新增。开发DeepSeek另计。
+当前保守模型57/管理1733/登录53/App发布Key各31/Service154，模型估算账本3.355473652 USD；398新增Dify估.100与旧两笔.100全部保持，不把响应价格0当免费。旧模型unknown/settled/所有未派发保留不借退；95unknown.0188541及旧槽保持。385唯一模型新增settled.009037272（配置估算非账单），生产五项账本未写，隔离复制旧五项不重算新增。开发DeepSeek另计。
 
-专用环境202bfb35-2f92-47c1-bc1b-eac32082181d，原空间c3306c18-ceb2-4bee-b2d1-796ce2048f17，现运行App9242435f-e66f-4292-86ba-0834a495dab7，runtime标签registered_unverified不是verified，但已有成功Service；不得为了夹具方便改真实标签。旧运行Key已加密留档。只复用本机加密登录资料，不抄聊天密码、不输出或提交秘密。全局9513f594-c256-46b7-882a-35d9871bf9d0/deepseek-flash、FAQ d12cf081-5c52-41e3-b869-e94e6f8d37b1 TopK3/无阈值不重排保持。未来新Key切连接并归档旧Key须新真实批准。
+专用环境202bfb35-2f92-47c1-bc1b-eac32082181d，原空间c3306c18-ceb2-4bee-b2d1-796ce2048f17，现运行App e44031f6-99bb-46c8-8cf7-32f52fb4187f（旧App9242435f-e66f-4292-86ba-0834a495dab7保持），runtime标签registered_unverified不是verified，但已有成功Service；不得为了夹具方便改真实标签。旧运行Key已加密留档。只复用本机加密登录资料，不抄聊天密码、不输出或提交秘密。全局9513f594-c256-46b7-882a-35d9871bf9d0/deepseek-flash、FAQ d12cf081-5c52-41e3-b869-e94e6f8d37b1 TopK3/无阈值不重排保持。未来新Key切连接并归档旧Key须新真实批准。
 
 ## 6. Git与验收准则
 
