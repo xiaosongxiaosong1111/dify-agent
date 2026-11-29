@@ -1,34 +1,10 @@
 # Sierra
 
-0.414[分类节点专项规则](docs/classifier-guidance.md)已部署并完成数据保护核对。398真实售后双版及双ZIP已通过；下面较早“待部署/待批”内容保留历史背景，当前状态将由401集中整理。
+当前版本 **0.414.0** 已部署。售后 Chatflow 两版各6/6、14轮Service及原生轨迹、双ZIP已真实通过，订单明确为模拟；原模型与人工纠正历史均保留。[实际结果](docs/reviewed-run398-live-result-20261129.md)。
 
-[问题分类专项规则](docs/classifier-guidance.md)已完成源码验收：覆盖意图/缺字段边界、类别分支与首项回退，工具旧范围需重新确认。95项定向通过，当前待0.414固定快照部署，不宣称真实模型准确性已改善。
+交付进度以[当前交付状态](docs/delivery-status-20261129.md)和[剩余验收与能力边界](docs/remaining-acceptance-20261129.md)为准。九组是核对分组，不是九个未开发功能；原需求允许有限修复与明确人工编辑，不要求模型一次零错误。
 
-[原需求核实](docs/product-gap399-review-20261129.md)：有限小错修复及手改后再验证符合原路线，不把“模型必须零修正一次通过”加成新门槛。下一400补分类节点专项规则与示例，真实质量另验。
-
-[398两版真实售后闭环](docs/reviewed-run398-live-result-20261129.md)已通过：各6/6、14轮原生轨迹、双ZIP，缺号同会话补号通过。原图经过代理类型/分类说明修正，下一399核产品自身生成与有限修复差距；不把本次平台成功当所有需求验收。此前待批/5/6段落为旧轮记录。
-
-397[只读冻结与独立审计](docs/reviewed-order397-freeze-result-20261129.md)已通过：12根944历史和旧任务预算保持。修正分类后的[两版全案例真实方案](docs/reviewed-order397-platform-plan-20261129.md)转398待一次新直接批准；尚未新真实执行，不代表自主原样或全项目交付。
-
-当前能否交付及剩余三组工作见[2026-11-29交付状态](docs/delivery-status-20261129.md)。397已通过17组隔离检查和实际run入口假传输核对；真实修正版两版复验、自主原样质量和代表性实际验收仍未闭合，不能按代码量计算完成率。
-
-[订单缺号分类说明修正副本](docs/reviewed-order396-result-20261128.md)已通过19项及实际双图静态保真检查，只改分类instruction，未采纳到真实任务。实际效果待新的两版完整验收，旧五例通过不代替新图结果。源26c2737已推送；397新编排正在本机开发，真实新批尚未批准。
-
-[剩余执行器实现/冻结](docs/reviewed-remaining394-freeze-result-20261128.md)后，[395真实批](docs/reviewed-run395-live-result-20261128.md)已唯一执行：原版5/6及原生路径通过，缺号首轮误走范围外，保存失败轨迹后停止；修改版和双ZIP未完成。脱敏适配器实机可用，下一交DeepSeek只读定位分类/路由语义，旧批封存不重跑。
-
-[Chatflow代码样例](docs/local-code-samples.md)现支持已保存的根Python节点：手工JSON替代真实会话/上游，显式确认后在现有受限本机容器运行。正常和代码异常分别留痕；不是完整Chatflow或Dify业务验证。0.413相关147后端测试、构建与5项界面/3真实本机容器核对已过，原机0.413.0已保护部署。
-
-[当前原图静态交付](docs/static-delivery384-result-20261123.md)已完成：模型完整图经根审阅、DeepSeek纠正一个订单类型检查，正常保存r8/manual并保留r7/model原图；23节点，静态ZIP含DSL/报告/模拟接口指南等5文件。现已在独立391批完成原版首次发布和首例关键词规则通过，原生诊断因脱敏范围冲突停止；两版完整六例七轮尚未通过，未把代理纠正当模型自主原样质量。
-
-[单句改版模型核对](docs/isolated-modification385-live-result-20261123.md)限定通过后，[在新隔离副本主动保存r10并交付静态ZIP](docs/reviewed-candidate388-static-result-20261124.md)已完成。原r8包保持，两个编译图严格仅两处文案改变。两版Dify六例七轮和原生轨迹尚未验收；普通保存来源manual及原图类型纠正历史如实保留。 [零新搭建模型的收尾设计](docs/reviewed-dual390-local-plan-20261124.md)[本机执行器实现已通过15组定向检查](docs/reviewed-dual390-local-result-20261128.md)，[原机只读冻结和独立保护核验已完成](docs/reviewed-dual390-freeze-result-20261128.md)，[完整真实收尾方案](docs/reviewed-dual390-platform-plan-20261128.md)[本批真实结果](docs/reviewed-run391-live-result-20261128.md)：原版App发布和首例关键词通过，原生诊断准备遇凭据脱敏范围冲突而技术停止，未进入修改版；[DeepSeek实现的仅内存诊断脱敏适配器](docs/diagnostic-redaction393-result-20261128.md)已过11定向及带所选假Key的公开双版完整链，旧批保持封存；下一步准备独立剩余方案，当前无新真实Key或平台范围授权。
-
-[规划澄清的最终一致性核对](docs/planning-clarification-consistency.md)已由DeepSeek实现：Workflow/Chatflow输出澄清前核对已给事实，条件充分则返回完整计划；真正业务缺失仍停止。0.412.0已过根58项定向与三类型隔离API核对，并完成原机保护部署；真实模型改善未验证。
-
-[单次377真实结果](docs/preserved-planning377-live-result-20261123.md)：1次模型返回needs_decision，无完整图，已停止封存，不重试；实际费用、原历史与874封存保护已核。自主原图→单句改版→双版真实运行仍未闭合。
-
-当前剩余工作和逐条证据见[48条需求与25项验收状态](docs/current-acceptance-status-20261121.md)。本机验收通过与历史真实观察分别列出，当前自主售后双版尚未闭合，不用任务行数计算完成率。
-
-逐项派单见[32项完整交付清单](docs/deepseek-delivery-checklist-20261120.md)，总体目标见[完整路线](docs/sierra-completion-roadmap-20261119.md)。Codex负责拆任务、给方案、独立验收与具体返工；Claude Code通过指定DeepSeek网关实现。一项通过再推进下一项，已有实现不重写，真实验收受阻不停止其它实质本机开发。
+新功能：[分类节点规划规则](docs/classifier-guidance.md)，95项定向与保护部署通过；实际模型分类质量未因此升级为已验。[Chatflow根Python样例](docs/local-code-samples.md)支持受限本机核对。历史记录保留在CHANGELOG和对应回执中，以下早期状态不覆盖上述当前结论。
 
 Sierra 是本机 Dify 搭建助手：选择应用类型，整理需求和材料，确认配置与流程，再生成 DSL、发布和试跑。目标适配 Dify 1.17.1。
 
