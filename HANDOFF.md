@@ -34,7 +34,7 @@ Root S/audit-process-recovery402-root.py已成功一次，独立再读原始SQLi
 
 405已done，源58e62cc：用户异步直接确认32前15项，映射339—353。DS会话f7163673-0abd-4509-bbab-98fd9278c094 find48126正常0，do91670及具体返工35514正常0/宿主固定check各一次过。Root逐行核原15条记录，13个不同源/复核commit已cat-file/merge-base独立证实在main祖先，完整表及纠正后差异/15行和链接通过。15/15限定开发或复核子任务及当时定向验收完成，10修复部署+5复核既有链，不当15/15最终业务签收。当前398真实证据按项补入，不沿旧“当前双版未过”，不把明示兼容范围写成欠交。详docs/first15-delivery-review-20261129.md。只有文档，无产品修改或部署/真实请求。
 
-406实质窄核已完成，待源commit后关闭：DS find92143正常0，会话65cb7a27-5d76-4c1f-b153-dcf84d3c85c1，完整报告在D/work/vision406-ds-find.log。Root读完整报告并独立抽查provider_probe_source/tool_probe、image_preview/blocker、image_execution/candidate/execute/adopt。文本/JSON/tools不提升vision；正常任务级图片预览/单次调用/人工复核和来源确认链已有，缺独立vision-probe不自动判定缺功能，也不把一次候选升级为供应商已验。未确认新的确定性功能缺陷，不改产品或添加重复框架。
+406已done，源c1cd023：DS find92143正常0，会话65cb7a27-5d76-4c1f-b153-dcf84d3c85c1，完整报告在D/work/vision406-ds-find.log。Root读完整报告并独立抽查provider_probe_source/tool_probe、image_preview/blocker、image_execution/candidate/execute/adopt。文本/JSON/tools不提升vision；正常任务级图片预览/单次调用/人工复核和来源确认链已有，缺独立vision-probe不自动判定缺功能，也不把一次候选升级为供应商已验。未确认新的确定性功能缺陷，不改产品或添加重复框架。
 
 Root另做一次纯函数正常候选及3691字合成嵌套坏结构核对，正常接受、坏结构受控ValueError；不生产/不密钥/不模型，不当真实识图质量验收。406结果并入docs/first15-delivery-review-20261129.md，不另造重复回执。FR45任务所需真实识图/OCR质量和FR47收益仍未全部验收。
 
