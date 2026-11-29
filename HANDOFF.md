@@ -24,7 +24,9 @@ Root审计S/audit-reviewed-run398-success.py与seal-reviewed-run398-success.py�
 
 399已核实done：DS只读find正常0，会话0ec9d00a-c8dd-41bc-851b-10b85bac0fee，Root核原需求FR34—38/§11和runtime_repair/model_repairs/repair_verification。原需求允许明确小错修复与手改再验证，不要求零修正一次原样；398限定真实通过应承认，不能无限加门槛。当前有限修复入口无确定未声明bug，通用语义自动修复/代表性质量仍未证明。详docs/product-gap399-review-20261129.md。
 
-下一400 pending：Root核question-classifier已支持编译，但node_guidance.KINDS/RULES/ALIASES/合成例子无该节点。针对已观察的意图与字段完整性混淆，交DS补现有规则目录、两类型静态有效样例和明确fallback/分支/参数规则，不硬编码当前用户业务或假称提升质量。规划工具NODE_TYPES从KINDS派生，须同步scope_version2→3/说明使旧策略失效，6000/120秒/2请求/4类型/32KB等边界不增；0真实产品模型/Dify。Root拟仅允许node_guidance.py、planning_tool_policy.py、main.py版本0.414单行、test_node_guidance.py/test_node_guidance_contracts.py及必要test_planning_tools.py；具体外部派单后按实际测试和差异验收，固定快照/所属PID保护部署。先提交399结果和队列再do，所有965/Taskr15/18启动已满保持，绝不重放398。
+当前400 doing：DS实施正常0（ea1712d8-a702-479b-8495-731f5764c771），仅6白名单源/测试文件。新增分类节点规则与两类型有效例子、复用FALLBACK_NOTE，scope2→3/旧策略重核，main单行0.414。Root完整差异与95定向实际过（D/work/classifier-guidance400-root-tests.log），260种查询组合最大12195/12052 <32768；私有QA壳tuple和flag层级错误已纠正，无产品改动。真实模型/Dify/Key读取0，未声明模型质量改善。
+
+待将本源与文档推送同步P后保护部署：S/audit-classifier-guidance400-deployment.py capture已成功一次，基线P/work/classifier-guidance400-deployment/before.json+preflight.json；12逻辑根/965/27Task及预算密文资产均固定。当前仍0.413-bdb32c/PID28040，旧运行源码归属已核，先核基线未变和CIM完整app-dir/执行文件，再原stop.ps1/start.ps1，新快照健康后该审计脚本verify（不能重复capture）。不会按端口杀进程；source.snapshot新主版本必须0.414/298，Root核实际两类型guidance并比对12根965完全相同后才能标done。全部398成功包/其它旧批永久消费，18启动已满，不重放。当前未观察Codex或开发网关额度不足。
 
 源17组及实际tool.run成功/首Service技术失败隔离都过；DS code会话3657dbdb-85c6-4623-9ce0-0396be092ada宿主自修1轮后过，Root再次过。成功80GET/1登录/各2资源/14Service/12启动/14diag/14假provider读取/双ZIP/101假HTTP；失败13GET/1登录/各1资源/1Service/0provider读取，消费和保护报告保持。正常目标过渡保存→13主题review→同图重存→确认→build，不改plan_stale/Guard；诊断首轮注入检查计数误写7已修1，完整链14不变。工具改动不部署产品。
 

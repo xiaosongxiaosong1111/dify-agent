@@ -210,12 +210,13 @@ def test_policy_read_does_not_decrypt_write_or_change_task(client,monkeypatch):
     assert main.store.get('planning_tool_policy',task['id']) is None and main.get_task(task['id'])==before
 
 
-@pytest.mark.parametrize('change',['ack','note','scope','task_revision','policy_revision','token','foreign_token','agent','capability','retries_zero','version'])
+@pytest.mark.parametrize('change',['ack','note','scope','old_scope','task_revision','policy_revision','token','foreign_token','agent','capability','retries_zero','version'])
 def test_policy_rejects_ambiguous_or_stale_confirmation(client,change):
     task,p=setup(client);kw={}
     if change=='ack':kw['acknowledge_scope']=False
     if change=='note':kw['note']=' '
     if change=='scope':kw['scope_version']=0
+    if change=='old_scope':kw['scope_version']=2
     if change=='task_revision':kw['revision']=task['revision']-1
     if change=='policy_revision':kw['policy_revision']=1
     if change=='token':kw['source_token']='0'*64

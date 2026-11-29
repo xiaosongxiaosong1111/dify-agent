@@ -6,11 +6,12 @@ import re
 
 from fastapi import HTTPException
 from .dsl import TARGET_DIFY_VERSION, DSL_VERSION
+from .question_classifier import FALLBACK_NOTE as CLASSIFIER_FALLBACK_NOTE
 
 
-KINDS = ('knowledge-retrieval', 'if-else', 'code', 'llm', 'start', 'parameter-extractor', 'assigner')
+KINDS = ('knowledge-retrieval', 'if-else', 'code', 'llm', 'start', 'parameter-extractor', 'question-classifier', 'assigner')
 LABELS = {'knowledge-retrieval':'知识检索', 'if-else':'条件分支', 'code':'Python代码', 'llm':'文字大模型',
-          'start':'开始入口', 'parameter-extractor':'参数提取', 'assigner':'会话赋值'}
+          'start':'开始入口', 'parameter-extractor':'参数提取', 'question-classifier':'问题分类', 'assigner':'会话赋值'}
 RULES = {
     'knowledge-retrieval': [
         '问题来源须是明确的文字变量；检索 result 是对象数组，不能把它当问题文字直接继续检索。',
@@ -44,6 +45,13 @@ RULES = {
         'failure_policy明确explicit_success_branch、guard_node_id、success_case_id；守卫只有__is_success的number = 1一条条件，不能把它当boolean。',
         '提取成功后仍按业务要求另行检查空白或格式；此规则不替用户选择业务有效性条件，不猜编号或外部接口。',
     ],
+    'question-classifier': [
+        'query_variable_selector是文字选择器：Chatflow用[sys,query]，Workflow用[开始节点ID,query]或已声明的开始文字变量；不会自动选择问题，也不接受模板字符串代替选择器。',
+        'classes为有序2—20个唯一类别，每项给id/name和可选label；id须为1—64字符字母／数字／下划线／连字符且不能是source／false／true；每个id必须对应source_handle并连接独立出口，不能共用默认出口。',
+        'instruction是文字规则，最多10000字符，不支持动态模板、置信度输出或阈值；不编造threshold或error路由。',
+        'unmatched_policy固定behavior=first_class、class_id为首项真实id。'+CLASSIFIER_FALLBACK_NOTE,
+        '分类先判断本轮业务意图：必要字段缺失交下游参数提取／追问／守卫，不能把缺字段自动当范围外；明确区分业务词语与权限／接入需求，不因一句提及订单就等同要求连接真实系统。',
+    ],
     'assigner': [
         '此条只提供Chatflow根层会话赋值；先明确conversation_variables的类型/初值/per_conversation及retain_current，不自动声明用户未确认的状态。',
         '每项完整给variable_selector:[conversation,状态名]、input_type、operation及value；variable来源使用value:[节点ID,变量名]，不是value_selector或模板宏字符串。',
@@ -58,6 +66,7 @@ LIMITS = {
     'llm':'文字样例不证明模型可用、生成质量或结构化/图像/工具能力。',
     'start':'仅合成开始入口示例；定时Workflow按已确认trigger-schedule规则，不用本例替换触发方式或用户类型。',
     'parameter-extractor':'只演示根层文字prompt提取与严格成功分支，不证明模型提取质量或实际业务字段有效。',
+    'question-classifier':'只提供文字分类路由与合成例子，不证明模型分类准确性、模型可用性、置信度或真实业务分支已验收。',
     'assigner':'仅Chatflow根层标量状态演示，不提供Workflow根层赋值/容器写入或多writer支持，不证明真实会话持久性。',
 }
 ALIASES = {
@@ -67,6 +76,7 @@ ALIASES = {
     'llm':('大模型','llm','回答','生成回复'),
     'start':('用户输入','开始变量','输入变量','query','start'),
     'parameter-extractor':('参数提取','提取明确','提取订单','提取号码','parameter-extractor','order_no'),
+    'question-classifier':('问题分类','意图分类','分类路由','分类节点','question-classifier'),
     'assigner':('会话状态','每会话','标记','持久状态','assigner','会话赋值'),
 }
 NOTE = '当前已整理的专项规则；暂无条目不表示节点不受支持，根层示例不代表容器任意组合。示例是合成Workflow Plan，不是原生DSL或可直接导入的业务方案；占位资源必须由用户选择，不能自动采纳。'
@@ -103,6 +113,26 @@ def _example(kind, mode):
         assign = {'id':'remember','type':'assigner','config':{'items':[{'variable_selector':['conversation','input_present'],'input_type':'variable','operation':'over-write','value':['presence','present']}]}}
         nodes = [start,presence,assign,terminal('done','conversation','input_present')]
         edges = [{'source':'start','target':'presence'},{'source':'presence','target':'remember'},{'source':'remember','target':'done'}]
+    elif kind == 'question-classifier':
+        classes = [
+            {'id':'order','name':'用户明确询问订单状态或物流进度','label':'订单咨询'},
+            {'id':'refund','name':'用户明确申请退款或询问退款进度','label':'退款咨询'},
+            {'id':'account','name':'用户明确询问账号、登录或权限开通','label':'账号咨询'},
+        ]
+        route = {'id':'classify','type':kind,'config':{
+            'query_variable_selector':query,'classes':classes,
+            'instruction':'按本轮业务意图选择一个已声明类别；必要字段缺失交给下游提取、追问或守卫，不要归入范围外，也不提供置信度。',
+            'unmatched_policy':{'behavior':'first_class','class_id':classes[0]['id']}}}
+        branches = [('order','branch_order','订单类咨询的合成示例分支。'),
+                    ('refund','branch_refund','退款类咨询的合成示例分支。'),
+                    ('account','branch_account','账号类咨询的合成示例分支。')]
+        nodes = [start,route]
+        edges = [{'source':'start','target':'classify'}]
+        for class_id,node_id,text in branches:
+            nodes.append({'id':node_id,'type':'template-transform','config':{'template':text,'variables':[]}})
+            nodes.append(terminal('done_'+class_id,node_id,'output'))
+            edges.append({'source':'classify','source_handle':class_id,'target':node_id})
+            edges.append({'source':node_id,'target':'done_'+class_id})
     elif kind == 'if-else':
         route = {'id':'route','type':kind,'config':{'cases':[{'case_id':'match','logical_operator':'and','conditions':[{'variable_selector':query,'varType':'string','comparison_operator':'contains','value':'订单'}]}]}}
         yes = {'id':'yes','type':'template-transform','config':{'template':'订单分支示例','variables':[]}}
@@ -129,7 +159,7 @@ def _example(kind, mode):
 
 def _entry(kind, mode):
     path = {'code':'backend/app/code_entry_contract.py','knowledge-retrieval':'backend/app/retrieval_settings.py','if-else':'backend/app/condition_settings.py','llm':'backend/app/workflow_plan.py',
-            'start':'backend/app/workflow_plan.py','parameter-extractor':'backend/app/parameter_extractor.py','assigner':'backend/app/conversation_state.py'}[kind]
+            'start':'backend/app/workflow_plan.py','parameter-extractor':'backend/app/parameter_extractor.py','question-classifier':'backend/app/question_classifier.py','assigner':'backend/app/conversation_state.py'}[kind]
     sources = [{'kind':'sierra_adapter','path':path,'version':TARGET_DIFY_VERSION}]
     upstream = {
         'code':'api/core/helper/code_executor/python3/python3_transformer.py',
