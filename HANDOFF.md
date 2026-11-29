@@ -38,7 +38,13 @@ Root S/audit-process-recovery402-root.py已成功一次，独立再读原始SQLi
 
 Root另做一次纯函数正常候选及3691字合成嵌套坏结构核对，正常接受、坏结构受控ValueError；不生产/不密钥/不模型，不当真实识图质量验收。406结果并入docs/first15-delivery-review-20261129.md，不另造重复回执。FR45任务所需真实识图/OCR质量和FR47收益仍未全部验收。
 
-前15项确定结论：01—15对应339—353，15/15限定开发/复核子任务和当时定向检查已完成，10修复部署+5既有实现复核，源58e62cc/关闭d711235。当前未新确认待修代码；下一优先仍是普通用户完整生成/修改代表体验，再核材料/多库语义。不要重复已验离线入口、402/403或已消费398来耗额度。现有真实范围已消费、18/18启动满；新的真实质量场景先具体可审查方案和授权，不能自动扩大或借旧槽。当前所有worker已退出，没有实际本轮额度失败，不宣称项目全验或额度用尽。每次push前CHANGELOG/适用README和整份交接已更新；实际HEAD/远端以git核。
+前15项已对账，源58e62cc/关闭d711235，406源c1cd023/关闭ca5f3b2均已推原机同步。407实质执行/报告已签收，待源码commit后关闭：用户询问继续派任务或完整测试报告，Root选择当前版本有范围交付验收。D基线ca5f3b2（产品源fe672ec/0.414），Root私有S/run-release407-core.py固定一次exec10457 exit0；三文件test_after_sales_intake_to_graph.py/test_delivery_bundle.py/test_diagnostic_turn_selection.py共52 passed（4/17/31）、0失败/错误/跳过、1既有StarletteDeprecationWarning；pytest21.74s/进程22.341s。FLOWCRAFT_DATA_DIR在全新D/work/release407-124ee3cbda024be4bf4d110adf88ff1d/startup-data，逐case临时Store；没有实际产品模型/Dify/生产凭据使用。
+
+本次command.json/result.json/junit.xml/pytest.log及Root独立root-review.json/runtime-openapi-review.json留该work。Root直接数52case、核退出0及本机health200/OpenAPI0.414.0；meta所取version为null仅字段选择，health Dify1.17.1只是目标声明，不冒称实时Dify连通。Root首个审计成功文件不覆盖；不重跑407测试以凑数。
+
+DS会话32f9eac9-e08f-43ef-880f-b53c636a0b78 find61006/do69910/具体返工71568均正常0，宿主文档check各一次过。Root读完整报告、抽查准入true/23节点24边、假平台单LLM轨迹和部分legacy夹具，纠正Windows命令与已交付/边界列回欠交等表述。32行/链接/数字独立核过，PowerShell模板只做AST语法解析通过未执行。Root已签收docs/release-acceptance-report-20261129.md第9节，仅本轮记录/报告，不是全32业务签收；README/CHANGELOG已更新，raw work不Git。无产品源码修改或重新部署。
+
+下一步：现行核心集无失败，未确认新的实质代码缺陷；优先普通用户用真实模型完成生成/允许修复/改版/再确认验证与交付代表体验。403只读/17-18离线及398限定真实链不重复。材料、多库语义与客户环境/手改往返/自然到期、启用轻量时对比按报告逐项另列；已声明范围不造欠交。新真实模型/Dify/资源/费用须先具体可审查方案和授权，旧398与18/18满不得重放。当前所有worker退出，没有本轮实际额度失败，不宣称项目全部验收完成。原27Task/预算/965保护边界不变，本轮没有执行生产写入。
 
 ## 4. 已消费真实批与封存（绝不重放）
 
