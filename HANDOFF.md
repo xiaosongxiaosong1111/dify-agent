@@ -38,7 +38,7 @@ Root S/audit-process-recovery402-root.py已成功一次，独立再读原始SQLi
 
 Root另做一次纯函数正常候选及3691字合成嵌套坏结构核对，正常接受、坏结构受控ValueError；不生产/不密钥/不模型，不当真实识图质量验收。406结果并入docs/first15-delivery-review-20261129.md，不另造重复回执。FR45任务所需真实识图/OCR质量和FR47收益仍未全部验收。
 
-前15项已对账，源58e62cc/关闭d711235，406源c1cd023/关闭ca5f3b2均已推原机同步。407实质执行/报告已签收，待源码commit后关闭：用户询问继续派任务或完整测试报告，Root选择当前版本有范围交付验收。D基线ca5f3b2（产品源fe672ec/0.414），Root私有S/run-release407-core.py固定一次exec10457 exit0；三文件test_after_sales_intake_to_graph.py/test_delivery_bundle.py/test_diagnostic_turn_selection.py共52 passed（4/17/31）、0失败/错误/跳过、1既有StarletteDeprecationWarning；pytest21.74s/进程22.341s。FLOWCRAFT_DATA_DIR在全新D/work/release407-124ee3cbda024be4bf4d110adf88ff1d/startup-data，逐case临时Store；没有实际产品模型/Dify/生产凭据使用。
+前15项已对账，源58e62cc/关闭d711235，406源c1cd023/关闭ca5f3b2均已推原机同步。407已done，报告源87a8e86存在：用户询问继续派任务或完整测试报告，Root选择当前版本有范围交付验收。D基线ca5f3b2（产品源fe672ec/0.414），Root私有S/run-release407-core.py固定一次exec10457 exit0；三文件test_after_sales_intake_to_graph.py/test_delivery_bundle.py/test_diagnostic_turn_selection.py共52 passed（4/17/31）、0失败/错误/跳过、1既有StarletteDeprecationWarning；pytest21.74s/进程22.341s。FLOWCRAFT_DATA_DIR在全新D/work/release407-124ee3cbda024be4bf4d110adf88ff1d/startup-data，逐case临时Store；没有实际产品模型/Dify/生产凭据使用。
 
 本次command.json/result.json/junit.xml/pytest.log及Root独立root-review.json/runtime-openapi-review.json留该work。Root直接数52case、核退出0及本机health200/OpenAPI0.414.0；meta所取version为null仅字段选择，health Dify1.17.1只是目标声明，不冒称实时Dify连通。Root首个审计成功文件不覆盖；不重跑407测试以凑数。
 
