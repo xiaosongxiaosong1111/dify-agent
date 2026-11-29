@@ -22,7 +22,9 @@ Sierra仍0.413.0-bdb32c6761fe3102d582/298文件/PID28040，后端P/.runtime/snap
 
 Root审计S/audit-reviewed-run398-success.py与seal-reviewed-run398-success.py已各成功一次，不覆盖或重跑输出；P/work/reviewed-run398-after-live-audit.json及D副本/log，旧六run/诊断前缀、五预算/其它对象密文资产、11隔离根/944保持。新seal-after-review.json直接20（19canonical+audit）加自身21，未来965，索引SHA aa71067432056b4750e7c2a7eb460fe6854b945bae7ccac598fc675992e94f27。后续须逐项核新965，不只旧944。398成功包永久消费，原Task累计18启动已满，不能再发第19次或借旧预留。
 
-当前399 pending：按用户持续DS模式继续，仅有界只读核原需求允许明确小错修复和当前产品入口之间的差距。不要凭“模型必须零修正一次原样”制造额外验收条件，也不能把产品外开发代理的两次修图当产品自主修复已验。DS应读必要requirements§11/FR34、产品规划/检查/修复源码与相关现有测试，Root核证据后仅实际缺口入最小实施；0新增产品模型/Dify/真实Key/资源/运行。先提交推送本成果和新队列，再派399。当前无实际Codex或开发网关额度失败。
+399已核实done：DS只读find正常0，会话0ec9d00a-c8dd-41bc-851b-10b85bac0fee，Root核原需求FR34—38/§11和runtime_repair/model_repairs/repair_verification。原需求允许明确小错修复与手改再验证，不要求零修正一次原样；398限定真实通过应承认，不能无限加门槛。当前有限修复入口无确定未声明bug，通用语义自动修复/代表性质量仍未证明。详docs/product-gap399-review-20261129.md。
+
+下一400 pending：Root核question-classifier已支持编译，但node_guidance.KINDS/RULES/ALIASES/合成例子无该节点。针对已观察的意图与字段完整性混淆，交DS补现有规则目录、两类型静态有效样例和明确fallback/分支/参数规则，不硬编码当前用户业务或假称提升质量。规划工具NODE_TYPES从KINDS派生，须同步scope_version2→3/说明使旧策略失效，6000/120秒/2请求/4类型/32KB等边界不增；0真实产品模型/Dify。Root拟仅允许node_guidance.py、planning_tool_policy.py、main.py版本0.414单行、test_node_guidance.py/test_node_guidance_contracts.py及必要test_planning_tools.py；具体外部派单后按实际测试和差异验收，固定快照/所属PID保护部署。先提交399结果和队列再do，所有965/Taskr15/18启动已满保持，绝不重放398。
 
 源17组及实际tool.run成功/首Service技术失败隔离都过；DS code会话3657dbdb-85c6-4623-9ce0-0396be092ada宿主自修1轮后过，Root再次过。成功80GET/1登录/各2资源/14Service/12启动/14diag/14假provider读取/双ZIP/101假HTTP；失败13GET/1登录/各1资源/1Service/0provider读取，消费和保护报告保持。正常目标过渡保存→13主题review→同图重存→确认→build，不改plan_stale/Guard；诊断首轮注入检查计数误写7已修1，完整链14不变。工具改动不部署产品。
 
