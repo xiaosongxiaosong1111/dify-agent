@@ -18,11 +18,17 @@
 
 ## 3. 当前任务与下一步
 
-401文档已完成，源3ffd67e已存在，DS会话3754469c-66eb-4c81-bd83-851617922205正常0并按Root反馈返工1轮；Root核事实和本地链接。README头部已集中当前入口，保留历史回执/CHANGELOG。队列401关闭，402 pending：下一交DS做“真实OS进程中断后恢复”核对，这是本机可行动缺证，无需新增真实模型/Dify范围。
+401当前交付清单done，源3ffd67e，DS3754469c正常0并按Root具体反馈返工；README头部与docs/delivery-status-20261129.md、remaining-acceptance-20261129.md是清晰入口。九组是核对/边界，不是九个未开发功能；不把零人工修正、真实订单接口、重复干净安装或全部插件加成新门槛。
 
-402设计边界：仅开发克隆临时目录SQLite、合成Task/Provider/假Key；新独立worker通过正常API实际进入模型规划预留pending和外部import/run pending，以假传输到达明确检查点。父进程只终止自己Popen创建且句柄/命令/目录已核的child，不按端口/PID扫描杀进程，不动生产PID40540。再全新进程对同一临时库走真实lifespan恢复，核planning interrupted/外部unknown、预算reserved→unknown且预留保留、旧操作/内容/费用保留、无自动模型/HTTP重发；不要擅自断言用户显式新操作一概禁止。外部同修订未知import应正常拒绝盲目重复。真实模型/HTTP/凭据/生产数据拷贝均0。Root设计具体派单到S后用ds do，正常API与子进程核对本身是验收，不加重复框架。只有发现实质源码bug才明确返工白名单，不接手DS实现。
+402实际OS进程恢复已done，源1bd890a，只有tools/check_process_recovery402.py/process_recovery402_worker.py两个新验证脚本和回执文档，产品代码未改/无需部署。DS同会话30b2561f-8e8e-46f3-ad17-8f0613592a63初do两次宿主均因Windows venv launcher/actual PID不同未过，Root给明确PID/PPID/解释器/目录链和typed Windows HANDLE退出证据返工，fix1 exec55437已结束正常0，宿主一次通过。不能把初次失败或actual退出码伪写成其它值。
 
-当前无活动DS worker（401及400均结束）；下一先派402，更新本节worker/session/log和队列doing，不能把未执行写成通过。若当前上下文之后已有新worker，以文件/现有进程核实，不重启旧任务。所有实际计数/费用边界继续有效，402不能扩大产品模型或Dify范围。
+Root独立执行又过：D/work/process-recovery402/56b15191-5fb3-4d7c-a607-12c5e4ff2f2a，launcher18512/实际worker1636已强制结束（launcher非0，实际worker Windows Job退出码0，句柄明确终止前活/终止后退出），新实际worker29064恢复同一合成库；planning interrupted/paused，模拟reserved_usd .139429保留unknown/charged为空，外部import unknown/error，重复import409，二次startup幂等。恢复后model/asyncHTTP/syncHTTP/socket计数全0；这不是实际供应商或Dify调用，也没调用生产Key。夹具采用legacy intake/plan_review设置，只证明恢复，不声称新用户完整准入通过。失败两个目录8196162f…/c1e8ee72…保留；Root核旧worker退出，没有按上报PID杀其它进程。
+
+Root S/audit-process-recovery402-root.py已成功一次，独立再读原始SQLite；D/work/process-recovery402-root-independent-audit.json及root-check.log保留。P生产12逻辑根/965/27Task预算密文资产与400部署前基线完全相同，PID文件40540/health200不变；产品仍0.414。详docs/process-recovery402.md，工作原文/SQLite/日志不Git。
+
+下一403 pending：先交DS只读定位当前前端中任务/历史/报告/下载的正常操作路径和纯本机GET，确认没有自动真实Dify/模型请求。Root再对实际已交付r15和旧版成果做只读界面走查，不点击试跑/构建/写入/远端读取；必要时用网络只读白名单保护范围，但不能将被测试壳拦截造成的错误当产品bug。发现具体可复现缺陷再明确最小实施白名单，不凭缺证改代码。0新增真实模型/Dify/主任务写入，18启动已满和所有965保持。此时无活动DS worker，先派403后更新worker/session/log和队列doing，不重复启动旧402。
+
+当前没有实际Codex或开发网关额度失败。若之后同一任务已有新worker，以实际文件/进程核，不重复派单。代码与交接Git HEAD以git核，下一push含本队列关闭和新交接；所有重要push前CHANGELOG/README已更新。
 
 ## 4. 已消费真实批与封存（绝不重放）
 
