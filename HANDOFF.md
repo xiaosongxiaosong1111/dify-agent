@@ -28,13 +28,13 @@ Root S/audit-process-recovery402-root.py已成功一次，独立再读原始SQLi
 
 403已done，源aa96447，关闭4413a83：DS find27927正常0，会话40a12cd7-c844-467c-87df-b8cdb67572c9。Root实际IAB中刷新读到27Task/0.414/r15；运行页6/6、同会话两轮实际答复和旧r11记录、历史v11五分区及2245字需求正文均可读。报告和ZIP按钮存在，ZIP点击无页面/控制台错误；等待报告下载事件时工具中断/上下文过期，未取得浏览器文件路径，不冒称落盘通过。Root后续私有S/audit-delivery-ui403.py正常本机GET报告/ZIP独立通过，r15头/5成员摘要/DSL与398逐字节保持；首轮Root脚本header大小写假设已纠正，非产品错误。D/work/delivery-ui403-root-audit.json；P12根965/27Task预算密文资产精确不变。详docs/delivery-ui403-review-20261129.md。没有产品代码修改，无需部署，0真实模型/Dify，18启动不变。历史UI只下载当前修订，不把旧包无下载按钮自动新增为需求。
 
-404实质审查已通过，待源码commit后关闭：DS find83647正常0，会话2d5e0299-5bb3-408b-ba07-b3626fe90bf9；do36187、具体返工59924/55595均正常0且宿主固定check各一次过。Root完整差异/FR48、AT25、32项行数及本地链接独立核过，抽查conversation_cases实际append/checkpoint、chat_context可选compact上限、assistant_routing默认关闭和限定升级。只有三份需求/交付文档更新，无产品代码变化或部署。19生成项不借398升级，398平台P只给对应范围，402假传输恢复及403浏览器落盘缺证明确，旧回执保留。详docs/actionable-gap404-review-20261129.md和修正后的current-acceptance-status/deepseek-delivery-checklist。
+404已done，源16cb2b4存在：DS find83647正常0，会话2d5e0299-5bb3-408b-ba07-b3626fe90bf9；do36187、具体返工59924/55595均正常0且宿主固定check各一次过。Root完整差异/FR48、AT25、32项行数及本地链接独立核过，抽查conversation_cases实际append/checkpoint、chat_context可选compact上限、assistant_routing默认关闭和限定升级。只有三份需求/交付文档更新，无产品代码变化或部署。19生成项不借398升级，398平台P只给对应范围，402假传输恢复及403浏览器落盘缺证明确，旧回执保留。详docs/actionable-gap404-review-20261129.md和修正后的current-acceptance-status/deepseek-delivery-checklist。
 
 当前结论：有界核查未发现可立即派发的确定性代码缺失；不等于全部代码无缺陷或全FR/AT验收。剩余按六组核：普通用户完整生成/修改体验（优先）；代表材料/冲突/多库/配置语义；目标客户权限/迁移；Dify手改往返；真实远端结果/幂等/自然令牌到期；启用轻量时的质量用量费用比较（可选优化）。FR45图片独立能力探测/FR47图片分工本次未穷尽；已有image_preview/execution/审阅采纳链，不伪装全通过或确定缺功能。
 
 下一步：不重复01—18已验离线入口/402/403或消费398，也不造微任务耗额度。常规本机实质修复仍按既有委托自主做；现可确认的剩余主要是真实质量/新环境证据，若推进真实调用，先针对优先完整用户体验形成新的具体可审查范围再取得授权，不能复用18/18或任何旧槽。当前没有可在已有真实范围内继续派发的批次；记录这一限制，不谎报额度耗尽或项目全完成。
 
-当前没有实际Codex或开发网关额度失败。若之后同一任务已有新worker，以实际文件/进程核，不重复派单。代码与交接Git HEAD以git核，下一push含本队列关闭和新交接；所有重要push前CHANGELOG/README已更新。
+当前没有实际Codex或开发网关额度失败。404所有worker已退出，无正在执行的新任务/真实批。普通队列当前无pending，按原需求有界复核后未确认新代码缺陷，剩余六组核对及授权依赖已写当前状态页。不要把历史blocked当待重放任务，不谎称项目完成。代码与交接Git HEAD以git核，403源aa96447/关闭4413a83、404源16cb2b4及本交接关闭提交一并自主推送；所有重要push前CHANGELOG/README已更新。
 
 ## 4. 已消费真实批与封存（绝不重放）
 
