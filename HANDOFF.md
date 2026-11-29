@@ -26,8 +26,9 @@ Root独立执行又过：D/work/process-recovery402/56b15191-5fb3-4d7c-a607-12c5
 
 Root S/audit-process-recovery402-root.py已成功一次，独立再读原始SQLite；D/work/process-recovery402-root-independent-audit.json及root-check.log保留。P生产12逻辑根/965/27Task预算密文资产与400部署前基线完全相同，PID文件40540/health200不变；产品仍0.414。详docs/process-recovery402.md，工作原文/SQLite/日志不Git。
 
-下一403 pending：先交DS只读定位当前前端中任务/历史/报告/下载的正常操作路径和纯本机GET，确认没有自动真实Dify/模型请求。Root再对实际已交付r15和旧版成果做只读界面走查，不点击试跑/构建/写入/远端读取；必要时用网络只读白名单保护范围，但不能将被测试壳拦截造成的错误当产品bug。发现具体可复现缺陷再明确最小实施白名单，不凭缺证改代码。0新增真实模型/Dify/主任务写入，18启动已满和所有965保持。此时无活动DS worker，先派403后更新worker/session/log和队列doing，不重复启动旧402。
+403已完成实质只读走查，待本源码提交后关闭队列：DS find27927正常0，会话40a12cd7-c844-467c-87df-b8cdb67572c9。Root实际IAB中刷新读到27Task/0.414/r15；运行页6/6、同会话两轮实际答复和旧r11记录、历史v11五分区及2245字需求正文均可读。报告和ZIP按钮存在，ZIP点击无页面/控制台错误；等待报告下载事件时工具中断/上下文过期，未取得浏览器文件路径，不冒称落盘通过。Root后续私有S/audit-delivery-ui403.py正常本机GET报告/ZIP独立通过，r15头/5成员摘要/DSL与398逐字节保持；首轮Root脚本header大小写假设已纠正，非产品错误。D/work/delivery-ui403-root-audit.json；P12根965/27Task预算密文资产精确不变。详docs/delivery-ui403-review-20261129.md。没有产品代码修改，无需部署，0真实模型/Dify，18启动不变。历史UI只下载当前修订，不把旧包无下载按钮自动新增为需求。
 
+下一步：关闭403后，依据原需求和当前缺证清单做一次有界可行动缺口核实；只列可复现缺陷或明确待实现功能，禁止把缺真实授权、未观察自然到期、已排除能力当代码任务。若没有可行动实质开发，明确记录停止条件，不虚称项目全验或额度耗尽。
 当前没有实际Codex或开发网关额度失败。若之后同一任务已有新worker，以实际文件/进程核，不重复派单。代码与交接Git HEAD以git核，下一push含本队列关闭和新交接；所有重要push前CHANGELOG/README已更新。
 
 ## 4. 已消费真实批与封存（绝不重放）
