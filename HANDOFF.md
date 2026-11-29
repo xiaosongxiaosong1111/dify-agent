@@ -1,4 +1,4 @@
-# HANDOFF — Sierra（2026-11-28）
+# HANDOFF — Sierra（2026-11-29）
 
 ## 1. 工作入口与分工
 
@@ -16,7 +16,9 @@ Sierra仍0.413.0-bdb32c6761fe3102d582/298文件/PID28040，后端P/.runtime/snap
 
 ## 3. 下一步与当前任务
 
-当前397 doing，DS do在途exec session99947，外部S/reviewed-order397-implementation.md，日志D/work/reviewed-order397-ds-do.log。先接续在途worker不重派，只许tools/reviewed-order397新8文件。仅本机新完整执行器与可审查方案/冻结，未真实授权。396源26c2737e57b1d28147f7ca4bfc7c2f0a7448b5ec已提交推送，队列按19项+实际双图静态验收关闭；新原图2f2cc42643c83dd985e88a4e0bbe5fa931e36665bd2324a644ca0088c6c09f44/改图a046fd51b72806104db5fa05027b6dc372516e732f6c0f7e6b21d970f5528767，仅classify instruction变化，旧r8未采纳。D/work/reviewed-order396-candidates四JSON/review、根S/verify-reviewed-order396-saved-pair.py一次成功，12根944保持。
+当前397 doing，本机实现及根独立验收已通过，尚未源提交/原机只读冻结/新真实授权。DS 2B产出checks/README后超时退出，无完整报告，不冒称成功；后续fix3会话3657dbdb-85c6-4623-9ce0-0396be092ada正常0、宿主完整检查自修1轮后过。Root独立17组也过（D/work/reviewed-order397-root-checks-v2.log），实际tool.run成功与首新Service技术失败生命周期过（root-runner-v1.log）：成功80GET/登录1/各2资源/14Service/12启动/14诊断/假provider读取14/双ZIP，共101假HTTP；失败13GET/登录1/各1资源/1Service，读取provider0，保留消费和保护报告。全部0真实HTTP/Key/模型，旧六条/预算/密文保持，policy正常唯一追加18/45/None。Root验收接受先目标图过渡保存→13主题review→同一目标重存→确认→build；不改plan_stale/Guard。两处诊断注入失败发生首Service，检查计数从误写7修1，完整链14不变。详docs/reviewed-order397-local-result-20261129.md。下一源提交推送同步P，再正常prepare只读一次、独立审12成员/944/实际PID，写新完整计划后才能请求新直接批准，当前严禁真实approve/run。用户最新询问交付进度，新增docs/delivery-status-20261129.md明确三组缺口，不承诺百分比或日期。
+
+此前2A修tool/storage_guard会话6883dfe9-4e07-4156-b4b2-4bcc98aa4d4c正常0；Root实际数据入口及两反例已过。396源26c2737已推，候选两图只有instruction变化，实际r8仍旧图；D/work/reviewed-order396-candidates保持。397checks里的真实形状使用临时合成数据，不读P/data或真实Key。Root既有内容绑定13主题/源图审核在S/reviewed-order397-root-review.json（SHA baf4b665a8a019840e46ee030cfd6a68048cd1508724872d70bf30524ddb8e24），实际只读入口/原生编译证明已过。静态API镜像指令消费证据仍在work/reviewed-order397-root-runtime-instruction-proof.json，不能当模型效果已验。当前无实际Codex或网关预算失败。
 
 Root将397外部具体派单交DS新目录：复用390全双版流程、393精确脱敏和396纯函数（都绑可信Git），先对原Task6旧run做前缀冻结、正常采纳原图新manual修订并13主题/确认/构建，原policy12→18需未来明确批准；两版全新App各1、不覆盖旧App，完整12新启动/14Service/14trace/双ZIP。分类文字变化后不能复用旧五次通过当新图通过。旧6run/旧预算/所有944严格保持，不重放395。
 
