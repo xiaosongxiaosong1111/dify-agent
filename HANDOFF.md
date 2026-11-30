@@ -8,7 +8,9 @@
 
 ## 2. 当前交付与运行
 
-当前产品0.414.0-7f8e4214fe8520a08ce5，298文件/PID40540，P/.runtime/snapshots/该build/backend；manifest SHA 0f7d4626449a8c2e5384daf9873ccc8485ba65b9d0793fa6c37637644361b041。源fe672ec56f2aaf8d48666bda46abc1adba9ec281。400分类节点规则/两类型例子/工具scope3已部署，Root95定向、260规则组合、实际新规则接口和快照/CIM核过；不证明真实分类准确率改善。旧scope2/token需重新核对，未自动重存真实策略。
+当前产品0.415.0-8939c96db28af384dba5，298文件/PID33092，P/.runtime/snapshots/该build/backend；manifest SHA bab089dddd8fba0ee19781a99d10de93c237c42921eca053ae093070cc80a776，content SHA8939c96db28af384dba5170d40e2493c89f3c22ec8f603d9873536b36489f21f。源6679b386806000e5b725d328e359731ac4840b86已推送。410修复冲突/覆盖确认内部摘要在报告引起ZIP凭据误报，正常API/存储和扫描器不变；最终新8+Root旧8项定向过，所属管理员PID/解释器/完整app-dir/298源与快照/health200/页面/前后保护均过。
+
+原400分类节点规则/两类型例子/工具scope3仍在，旧95定向与260规则组合/保护部署是当时证据，不证明真实分类准确率；旧scope2/token需重核，不自动重存真实策略。前一0.414源fe672ec56f2aaf8d48666bda46abc1adba9ec281快照/PID40540已由原stop停止，历史证据保留。
 
 27Task/10environment/2provider。目标1154f0c0-5e01-4492-b5c7-97bfbbbc2a61/r15/manual/run_completed，需求/配置确认true。预算五条SHA b2472f1c98a48418bded9a9a73c776a14cc0b56bf0a6f04c21d87b2fea94bad0；Task SHA256974bf094ec4d15a919f4c44083bf6e0ec528e6bb568744cc765b10c1268db，环境SHA46acc4c7abb665af8ae88f7581866a8902941d2b904feb51060a911eab37627c，策略SHA1048906e6c4dd8dbb395fb7c5ad00ce552c23c3c89ebac9a11bcfb9e27aa7779。policy2/18启动/45分钟/报价None，旧6+新12=18已满，不发第19次、不重置。固定专用环境202bfb35-2f92-47c1-bc1b-eac32082181d、空间c3306c18-ceb2-4bee-b2d1-796ce2048f17；现运行App e44031f6-99bb-46c8-8cf7-32f52fb4187f。所有旧App/Key加密归档保持。
 
@@ -50,27 +52,27 @@ Root私有S/preflight-normal-user409.py只读成功一次；D/work/normal-user40
 
 Root私有review-normal-user409-cases.py独立提取最终六例七轮，现有validate_test_cases返回valid=true/errors=[]，完整JSON编辑器数组契约通过；最终回执D/work/normal-user409-final-cases-root-review.log。文档第15节为Root元数据签收，案例原文未改；没有运行样例/真实UI或模型。之前704137d9版本的纯检查另留normal-user409-cases-root-review.log，不覆盖。
 
-下一步409需要一次新直接批准：docs/normal-user409-model-plan-20261129.md，源af9d251，最终文档SHA7a1e7f3689edf8319b6f63174b3dcf74b9bfa0210ad75225bff93c27d108d8db。新Task1“Sierra普通页面真实生成改版验收409”/advanced-chat/environment=None，正常UI先保存基础配置/助手选择及新Task累计预算.300，再3消息+2规划，正常5HTTP/最多11（各6000输出tokens/120s，每plan最多4HTTP，现有JSON解析或已指出Python语句头缺冒号受限修复也算；确定性normalize占修复数但不HTTP）。全局3/10/1不改、每plan10min，整批60min。新拟保守模型57→68、模型估算账本3.355473652→3.655473652，实际settled另列，.300非账单硬顶；旧槽/费用unknown不退借。
+下一步409需要一次新直接批准：docs/normal-user409-model-plan-20261129.md，源af9d251，当前文档SHA1a40bd3bd4bb9866ec1e591758fbb19ffd1061819fc8c609bb10093b79d7c10e（第16节已对齐0.415）。新Task1“Sierra普通页面真实生成改版验收409”/advanced-chat/environment=None，正常UI先保存基础配置/助手选择及新Task累计预算.300，再3消息+2规划，正常5HTTP/最多11（各6000输出tokens/120s，每plan最多4HTTP，现有JSON解析或已指出Python语句头缺冒号受限修复也算；确定性normalize占修复数但不HTTP）。全局3/10/1不改、每plan10min，整批60min。新拟保守模型57→68、模型估算账本3.355473652→3.655473652，实际settled另列，.300非账单硬顶；旧槽/费用unknown不退借。
 
 Dify管理/登录/新App/发布/Key/Service/库均0，旧1733/53/各31/154不增；只新Task正常UI和静态包，不碰专用连接。未绑定环境时thinking=false用既有NodeModelPanel对实际存在的LLM/分类器/提取器逐节点正常独立选择，任务级model_parameters没有UI，不能伪称已设。每版最多一次明确小修，保留原候选/diff/代理声明；最终图仅约定两处无答案文案同步，模型原样与人工修正分开。浏览器取件缺证可正常GET核包并单列，不冒称纯UI落盘。
 
 当前只方案、没有新409直接批准，不得建Task/发产品模型。收到批准先记录源/planSHA/直接答复，再实际重读四项本机公共元数据与私有保护基线，不用旧JSON当实时门禁；一次创建后记录实际TaskID。执行后主根只允许新Task所属正常新增，旧27逐对象/密文/资产/965及其余隔离根不变，不能要求整个主根SHA不变。网络/技术错误/unknown/needs_decision/需重设计停、不阶段重放；正常inflight reserved等本操作结束，结束仍reserved/unknown不进下阶段。未见实际Codex或开发网关额度失败。
 
-410最终实现/本机验收已过，doing待源提交和部署后关闭（2026-11-30）：DS会话f50dbb8a-c3f9-4af5-a03e-51a6d2b56ad9，find97987正常0发现正常新任务材料→冲突→准入→配置→交付缺集成覆盖。Root核旧明确撤销规则，不加“混合失效必须拒绝”新门槛。do28177宿主451fae64初3error是monkeypatch参数；DS自修后536a2a72/22f80f97三链实际在报告ZIP422，确认内部token误报，旧红回执保留。
+410已done，源6679b386806000e5b725d328e359731ac4840b86存在并已推送/原机快进/保护部署，当前交接提交负责关闭。用户要的大段连贯任务由DS实现：docs/deepseek-continuous-work-order-20261129.md，六工作包和16步当前包样板；各包有目标/依赖/DS工作/Root验收/证据/返工/授权。410已关不重跑，WP1优先、其余按实际条件和批准激活，不造欠缺功能或无意义微任务。
 
-Root设计/具体返工均由DS做：93442正常0修冲突投影（宿主c3dc3c0f 6过），31469补裸token（8835c9f2 7过），53936补同类覆盖投影和正常API覆盖确认/ZIP（425a4bb0c264474f88d70b28fc3edef4最终8过，pytest5.65s/进程6.144s），62001只校正总任务书第9步配置草稿先于coverage确认，宿主diff --check过，未无故重复测试。worker无shell不自称运行，实际宿主回执已Root直接核JUnit8/0失败错误跳过。
+DS同会话f50dbb8a-c3f9-4af5-a03e-51a6d2b56ad9：find97987核集成缺口；do28177先451fae64的3error（guard参数）再536a2a72/22f80f97的3fail（真实内部token误报），原回执保留。Root核明确撤销规则，不加“混合失效必须拒绝”。93442修冲突（c3dc3c0f6过）、31469补裸token（8835c9f27过）、53936补同类覆盖（425a4bb0c264474f88d70b28fc3edef4最终8过，pytest5.65s/进程6.144s）；62001仅修文档第9步配置先于coverage、host diff --check过。worker无shell不冒称运行，真实宿主JUnit/root已核。
 
-最终产品仅backend/app/main.py两处report局部深拷贝，去已知conflict.record.confirmation.token及coverage.review.confirmation.token，保留确认revision/created_at/excluded_ids/confirmed/来源/裁定撤销，API/持久化及原秘密正则不改，version0.415.0。新test_material_conflict_static_delivery.py没有legacy清准入或store.put捷径；所有正常API走tmpStore、外网/模型/Dify失败守卫。四正常情景（冲突/材料撤销/配置变更/覆盖确认）与sk/api_key/Bearer/裸token四负例都过，导出前后Task与两个确认API不变。
+产品只main.report两个已知深拷贝投影去conflict.record.confirmation.token和coverage.review.confirmation.token，保留revision/created_at/excluded_ids/confirmed/来源/裁定撤销；API/持久化/原秘密扫描不变，0.415.0。新test_material_conflict_static_delivery.py全normal intake/材料/冲突与覆盖/配置/ZIP，无legacy清门禁或store.put；tmpStore和失败式外网/模型/Dify守卫，四正常情景+sk/api_key/Bearer/裸token四拒绝，无副作用，人工图/映射不是实际模型或完整语义验收。
 
-Root独立最终定向回归8过：D/work/continuous410-root-final-regression-523b288d2f424bdb91722c18d6a6b68c，pytest3.14s/进程3.611s，三类型原始字节/三位置秘密拒绝/同修订变化/已有覆盖确认报告；此前edb6fdf5独立7过留历史不叠加为新总数。最终只记新8+旧8，均1既有Starlette弃用提示，无全量/407整批。完整代码/新文件/文档差异已根审，另同类有限调查只确认这两处裸内部confirmation.token，其它相关摘要用带前缀键，不泛化递归删除。
+Root最终独立旧8定向过：D/work/continuous410-root-final-regression-523b288d2f424bdb91722c18d6a6b68c（pytest3.14s/进程3.611s），含三类型原字节/三位置凭据拒绝/同修订变化/既有覆盖确认报告；此前edb6fdf5旧7过仅历史。最终记新8+旧8，不叠加中间6/7；均一条既有Starlette弃用提示，无全量或407整批。完整所有差异和两个新文件已Root审，DS只读有限同类调查确认两个已知裸内部路径，其它相关摘要有前缀键，不泛化清token。
 
-DS新docs/deepseek-continuous-work-order-20261129.md是用户要的可复制长请求：六工作包+16步连贯当前执行链，每包有目标/现状/前置/DS动作/Root验收/产物/返工/授权。当前包有真实产品修复，尚待部署；未来条件项/可选优化不冒充欠缺功能。Root更新README/CHANGELOG，源提交后自主push/P干净快进。
+部署前D/work/continuous410-root-protection-before.json，部署后after.json均对409私有哈希基线核全部旧对象/12根/965/27Task/2provider/10env完全同，无Key解密。复用400协议的S/audit-report-token410-deployment.py capture/verify已各成功一次，P/work/report-token410-deployment/before.json/preflight.json/after.json不可覆盖或重跑成功输出。原管理员PID40540精确旧app-dir/Python/owner核后用原stop；原start隐藏启动33092，实际owner SC-202405292011/Administrator与操作者同，P/.venv/Scripts/python.exe、完整app-dir为新0.415.0-8939c96db28af384dba5/backend。全部298源/快照/manifest/content/网页字节/health/OpenAPI版本过，原任务费用密文资产/965均保持，不按端口杀进程。D/work/report-token410-prepared-runtime.json为新快照准备回执。
 
-部署前保护已过：D/work/continuous410-root-protection-before.json以409私有哈希基线核所有旧对象/12根/965/27任务/2provider/10env完全同；未解密凭据。复用原400固定快照/所属PID守卫，Root只改独立输出/版本窗口到S/audit-report-token410-deployment.py，capture实际成功，P/work/report-token410-deployment/before.json/preflight.json不可覆盖：0.414.0-7f8e4214fe8520a08ce5/PID40540/298文件源与快照/CIM/health/页面均匹配，965保护保持、无活跃任务/预算reserved。完整CIM已补：P/.venv/Scripts/python.exe，app-dir精确旧snapshot/backend，owner SC-202405292011/Administrator与当前管理员同，非按端口定位。
+409仍need-user、产品模型/Task/Dify新增0，旧18/18和旧槽/unknown不退借。作为410发布依赖维护，Root以S/preflight-normal-user409-415.py成功只读4本机公共GET，生成唯一D/work/normal-user409-preflight415-result.json和S/normal-user409-preflight415-baseline.json（不能覆写成功文件）；0.415/health200、原27/2/10、12根965、settings3/10/1/source token与provider stamp/单价和旧观察全部相同。旧0.414基线/源保留历史，方案第16节明确未来按0.415当前基线重核，不用旧JSON当实时门禁。
 
-下一步：源提交/push/ls-remote核一致→P干净fetch/ff-only→原stop.ps1/start.ps1一次部署新内容快照→该410守卫verify（0.415/全部298源与快照/进程/页面/数据保持）及S/audit-continuous410-protection.py after。输出唯一不可覆盖；未部署前不要把0.415当当前运行。最后根更新整个交接第2节实际build/PID/manifestSHA/源，关闭410/提交push同步。
+当前409方案最新SHA 1a40bd3bd4bb9866ec1e591758fbb19ffd1061819fc8c609bb10093b79d7c10e，原提案源af9d251/当前产品基线6679b38，本文所在交接提交包含运行维护说明；仍是新Task1/未绑定环境/3消息+2规划最多11HTTP/各6000输出120秒/累计估算.300（非账单硬顶）/60分钟，零Dify管理/登录/资源/运行/库，57→68和估算账本3.355473652→3.655473652只在直接批准后预留。尚未取得新范围批准，前次请求待答复，不把用户“继续/长任务”当直接许可；基线对齐是Root常规决定，不能伪造人类来源批准。
 
-409仍need-user、0新增产品模型/Dify/生产Task，旧18/18不复用，11HTTP/.300尚未新直接批准。0.415报告修复不改变拟议次数/预算/模型/参数/零Dify范围；实际执行前须把409依赖运行基线由历史0.414对齐0.415并重新取唯一安全只读观察，旧成功文件/原方案源保留，不拿旧预检当实时门禁；不能把“继续/写长任务”伪记为新真实范围直接批准。无实际Codex/开发网关额度失败。
+当前普通队列无其它pending；有界核对已找出并完成上述实质修复，其它六组按真实依赖处理，不因空队列宣称全FR/AT通过或额度耗尽。下一优先409需现有那次范围答复后才可正常UI执行，所有旧真实包已消费不重放。未见实际Codex或开发网关额度不足。
 
 ## 4. 已消费真实批与封存（绝不重放）
 
@@ -92,6 +94,6 @@ S/audit-reviewed-run398-success.py和seal-reviewed-run398-success.py已各成功
 
 ## 6. Git与验收纪律
 
-产品源fe672ec，400关闭39001d3，401文档源3ffd67e；实际HEAD和远端以git核，后续队列交接提交将包含本文。每push先根CHANGELOG、适用README/状态和整份HANDOFF，只stage必要文件，排除work/data/密文/原始响应/秘密，不add-A、不force；自主commit/push并ls-remote核一致，P干净才ff-only同步，保留用户未提交改动。P/.venv Python；Git safe.directory按命令/环境指定，不修改全局。需要E盘写入/网络/CIM/SQLite WAL时用已授权escalation，当前无自动审批拒绝。
+当前产品源6679b38；历史400源fe672ec/关闭39001d3、401文档源3ffd67e；实际HEAD和远端以git核，后续队列交接提交将包含本文。每push先根CHANGELOG、适用README/状态和整份HANDOFF，只stage必要文件，排除work/data/密文/原始响应/秘密，不add-A、不force；自主commit/push并ls-remote核一致，P干净才ff-only同步，保留用户未提交改动。P/.venv Python；Git safe.directory按命令/环境指定，不修改全局。需要E盘写入/网络/CIM/SQLite WAL时用已授权escalation，当前无自动审批拒绝。
 
 不跑全量或与改动无关的重复测试；静态/替身/真实证据分开。旧历史编号和详细回执见各docs及S，不通读development-resume。没有pending时按原需求有界核可行动实质缺口；没有实际缺口则记录限制，不造微任务、不谎报额度耗尽或全项目完成。
