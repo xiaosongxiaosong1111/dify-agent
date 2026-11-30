@@ -86,7 +86,7 @@ async def lifespan(application):
     yield
 
 
-app = FastAPI(title="Sierra 本机工作台", version="0.414.0", lifespan=lifespan)
+app = FastAPI(title="Sierra 本机工作台", version="0.415.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:8765", "http://localhost:8765"], allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type"], expose_headers=["X-Sierra-Settings-Source"])
 
 REQ_KEYS = ("goal", "audience", "input", "output", "rules", "knowledge", "exceptions", "tests")
@@ -1597,7 +1597,10 @@ def report(item_id: str):
     intake_state=intake_summary(task)
     lines += ["", "## 需求准入检查", json.dumps(intake_state,ensure_ascii=False,indent=2), "上述结论为来源核对的模型判断或用户声明，不代表真实运行通过。"]
     conflicts=conflict_summary(task)
-    lines += ['', '## 分歧与用户裁定', '', '来源引文和用户选择不等于资料事实已判真；旧检查及未决项不能算已解决。', json.dumps(conflicts,ensure_ascii=False,indent=2)]
+    report_conflicts=copy.deepcopy(conflicts)
+    confirmation=(report_conflicts.get('record') or {}).get('confirmation') if isinstance(report_conflicts.get('record'),dict) else None
+    if isinstance(confirmation,dict):confirmation.pop('token',None)
+    lines += ['', '## 分歧与用户裁定', '', '来源引文和用户选择不等于资料事实已判真；旧检查及未决项不能算已解决。', json.dumps(report_conflicts,ensure_ascii=False,indent=2)]
     from .resource_report import snapshot as independent_resource_snapshot
     resource_snapshot=independent_resource_snapshot(sys.modules[__name__],task)
     lines += ['', '## 独立资源与原目标待办', '', '这里是本机资源检查点，不是平台实时状态、费用结清或客户业务通过；原任务变更不会自动取消原资源。', '```json', json.dumps(resource_snapshot,ensure_ascii=False,indent=2), '```']
@@ -1623,7 +1626,11 @@ def report(item_id: str):
     from .execution_report import snapshot as execution_stop_snapshot
     lines += ['', '## 执行停止策略与重复失败决定', '', json.dumps(execution_stop_snapshot(sys.modules[__name__],task),ensure_ascii=False,indent=2)]
     coverage = coverage_summary(task)
-    lines += ["", "## 需求与方案覆盖", "", "清单仅为按当前方案声明并复核的安排，不等于完整业务验证。" if coverage["enabled"] else "尚未启用逐项覆盖清单，原有八类需求确认不证明全部功能已覆盖。", json.dumps({"confirmed": coverage["confirmed"], "stale": coverage["stale"], "blockers": coverage["blockers"], "review": coverage["review"]}, ensure_ascii=False, indent=2)]
+    report_review = copy.deepcopy(coverage["review"])
+    if isinstance(report_review, dict):
+        coverage_confirmation=report_review.get("confirmation")
+        if isinstance(coverage_confirmation,dict):coverage_confirmation.pop("token",None)
+    lines += ["", "## 需求与方案覆盖", "", "清单仅为按当前方案声明并复核的安排，不等于完整业务验证。" if coverage["enabled"] else "尚未启用逐项覆盖清单，原有八类需求确认不证明全部功能已覆盖。", json.dumps({"confirmed": coverage["confirmed"], "stale": coverage["stale"], "blockers": coverage["blockers"], "review": report_review}, ensure_ascii=False, indent=2)]
     lines += ["", "## 配置与资源方案", "", json.dumps(task["configuration"], ensure_ascii=False, indent=2), "", "## 静态校验", "", json.dumps(validation, ensure_ascii=False, indent=2), "", "## 实际导入和运行", "", f"当前应用标识：{task.get('dify_app_id') or '未导入'}"]
     from .mock_handoffs import delivery_lines
     mock_lines = delivery_lines(task)

@@ -1,5 +1,7 @@
 # Sierra
 
+[DeepSeek连贯总任务书](docs/deepseek-continuous-work-order-20261129.md)：六个工作包和可复制的16步执行请求，DeepSeek调查/实现/自查，Root逐包验收与返工。0.415报告导出修复已验收，正在按固定快照部署。
+
 [下一步：普通页面真实生成与改版任务卡](docs/normal-user409-model-plan-20261129.md)已完成本机方案审阅；拟新Task1、最多11次产品模型HTTP、累计估算预算0.300 USD，Dify请求/资源0。待一次新范围直接批准，尚未真实执行。
 
 [当前交付测试报告](docs/release-acceptance-report-20261129.md)：0.414核心三文件本轮52/52通过，含32项新测/已有/待验覆盖表；全项目正式业务验收未全部闭合。
