@@ -35,7 +35,14 @@ PATTERNS['loop_policy']=r'循环|反复改写|反复修正|\bloop\b'
 SPECIAL['document_processing']=('文件获取与解析','文件来自哪里、是什么格式及如何取得权限？扫描件／无文件／空文字／坏文件如何处理？目标Dify是否配置外部解析服务，文件出站、额外费用和人工替代步骤是否已经明确接受？')
 PATTERNS['document_processing']=r'文档提取|文档解析|文件解析|文件输入|扫描件|扫描PDF|\bocr\b|\bdocument-extractor\b'
 SPECIAL['conversation_state']=('持久会话状态','要保存哪些会话字段及string/number/boolean类型？新会话初值、更新触发与覆盖／计数规则、重置条件、未更新保留、会话隔离和敏感信息边界是什么？计数还需明确业务上限与达到上限的处理；number为float，不默认金额精度，当前仅Chatflow可生成状态写入，其他类型需讨论条件，不自动换类型。')
-PATTERNS['conversation_state']=r'会话状态|持久对话|对话变量|conversation_variables|(?:多轮|会话|对话).{0,12}(?:计数|累计次数|记录次数|记住字段)'
+PATTERNS['conversation_state']=(
+    r'会话状态|持久对话|对话变量|会话变量|conversation_variables'
+    r'|(?:多轮|会话|对话).{0,12}(?:计数|累计次数|记录次数|记住字段)'
+    r'|(?:同一|本|当前)会话[^。；！？.．;!?\r\n]{0,12}(?:等待|待补)[^。；！？.．;!?\r\n]{0,6}(?:补号|订单号|编号)'
+    r'|补号[^。；！？.．;!?\r\n]{0,12}(?:消费|清除|重置)[^。；！？.．;!?\r\n]{0,12}等待(?:标记|状态)'
+    r'|每(?:个)?会话[^。；！？.．;!?\r\n]{0,6}(?:标量|变量)'
+    r'|每(?:个)?会话[^。；！？.．;!?\r\n]{0,2}状态'
+)
 SCHEDULE_TOPICS=('schedule_time','schedule_delivery','schedule_operations')
 SPECIAL['schedule_time']=('定时规则与时间语义','是否确实由定时器自动启动？须明确时区、小时／日／周／月频次和触发时间；周几、月日／月末及短月如何处理？错过计划时间是否补跑、夏令时如何处理？当前只适配Workflow的visual UTC／Asia/Shanghai，其他方式先说明缺口和替代条件，不自动换类型或时区。')
 SPECIAL['schedule_delivery']=('定时输入、输出与重复执行','每次数据从哪里取得、输出交给谁？数据为空、同一任务重复派发或上一次尚未结束时怎么办？明确并发、去重／幂等和重复通知政策；如果需要外部存储或通知接口，应列出已有资源、权限和模拟条件，不能把普通模板输出当作已送达。')
