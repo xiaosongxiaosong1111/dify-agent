@@ -489,6 +489,17 @@ def test_natural_language_edit_preserves_original_and_binds_both_delivery_bundle
                and saved['requirements'] == original['requirements']
                and saved['test_cases'] == original['test_cases']
                and saved['artifact'] == original['artifact'] for saved in revised['versions'])
+    current_files, current_manifest = unpack(bundle(client, revised))
+    current_name = f"dify-advanced-chat-r{revised['revision']}.yaml"
+    assert current_manifest['revision'] == revised['revision']
+    assert current_manifest['files'][current_name]['sha256'] == revised['artifact']['sha256']
+    assert all(current_manifest[field] is False for field in
+               ('platform_checked', 'business_verified', 'network_requested', 'task_changed'))
+    current_report = current_files[f"report-r{revised['revision']}.md"].decode()
+    assert f"当前修订：r{revised['revision']}" in current_report
+    assert f"已保存快照总数：{len(revised['versions'])}" in current_report
+    assert f"已保存确认总数：{len(revised['confirmations'])}" in current_report
+    assert f"从r{draft['revision']}沿用" in current_report
     confirmations = {(row['kind'], row['revision'], row.get('carried_from_revision')) for row in revised['confirmations']}
     expected_confirmations = {('configuration', original['revision'], None),
                               ('requirements', draft['revision'], None),
