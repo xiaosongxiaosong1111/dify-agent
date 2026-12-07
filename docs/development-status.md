@@ -1,5 +1,7 @@
 # 当前工程状态（2026-12-07）
 
+415大包B已由DeepSeek完成两组合，Root集中返工后最终8项过；手改历史恢复/旧来源拒绝/新目标草稿及数据保持有本机证据，下游legacy夹具和真实迁移缺证明确。无产品源码变化，仍0.417；[B报告](deepseek-task415-preservation-migration-result-20261207.md)，C任务MD已备接续。
+
 414大包A已由DeepSeek实施，Root集中返工后6项跨阶段场景过、另6个独立合成行为输入/旧28Task与12根965保护过。新增正常Workflow双版交付与交付后失败/费用/历史组合，补既有Chatflow报告对应；无产品源码改动或新部署，仍0.417。[三大连续工作包与实际记录](deepseek-large-work-packages-20261207.md)。
 
 412来源定位/正常人工复核指引已由DeepSeek实现并按Root反馈返工，最终宿主18+独立37定向通过，来源选择/主题/上下文不变。源9eb5b71已推/原机同步，0.417.0-5fbaad55b4ac75e4518e/298/PID16540已保护部署，health/进程/快照和28Task/12根965保持；413新完整范围待直接批准。0真实产品模型/Dify/Task；[结果与边界](intake-source-feedback412.md)。

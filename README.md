@@ -1,5 +1,7 @@
 # Sierra
 
+详细派单MD：[B改动保留与迁移](docs/deepseek-task415-preservation-migration-20261207.md)已由DeepSeek实施、Root整包验收；[C资料到规划配置](docs/deepseek-task416-material-planning-20261207.md)已备好，按队列接续。Root负责验收，应用实现与自查交DeepSeek。
+
 [DeepSeek大块连续任务](docs/deepseek-large-work-packages-20261207.md)：A完整使用/改版/失败/交付历史、B改动保留与迁移、C资料到配置联动。A已完成实施与集中验收，后续包先核已有覆盖再入队；不把条件项当欠缺功能。
 
 [0.417来源反馈](docs/intake-source-feedback412.md)：已实现安全定位与正常人工复核指引，55项定向过；不放宽来源校验、不自动重发。0.417已保护部署，旧28任务及965封存保持。[下一整批方案413](docs/normal-user413-model-plan-20261207.md)已备待直接批准。
