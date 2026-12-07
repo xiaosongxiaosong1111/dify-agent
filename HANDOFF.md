@@ -14,13 +14,13 @@ P=E:\workSpace\dify-agent原项目/生产；D=E:\workSpace\sierra-chatflow-offli
 
 ## 3. 当前工作与下一步
 
-414大工作包A已实施/Root验收，待源提交存在后关闭BACKLOG。路线docs/deepseek-large-work-packages-20261207.md，三包A完整使用/失败/交付历史，B改动保留/迁移，C资料到规划配置；B/C是有前置候选，先核已有覆盖再入队，不假造欠缺功能，不自动并行改共享源。Root拒绝重写已有完整Chatflow夹具，也不新增历史ZIP重下载或重跑398。
+414大工作包A已done，已验源191949cd582e1ac920eddb2ec596db3c6e426246存在，当前关单提交记录最终状态。路线docs/deepseek-large-work-packages-20261207.md，三包A完整使用/失败/交付历史，B改动保留/迁移，C资料到规划配置；B/C是有前置候选，先核已有覆盖再入队，不假造欠缺功能，不自动并行改共享源。Root拒绝重写已有完整Chatflow夹具，也不新增历史ZIP重下载或重跑398。
 
 DS会话580a5248-7c57-48e0-aaad-edfe404fd95c：find61294/do93636/fix89110正常0。新增test_cross_stage_delivery_414.py，正常空Workflow保留intake_required，用原始message证据及假模型正常走访谈/配置/确认/计划/构建→ZIP1→单句改版/候选主动采纳/重新确认→ZIP2→来源失败/不可修复规划失败保留→重读两版和失败归属；不seedStore/legacy/manual准入绕过。既有Chatflow双版只补11行report/manifest/versions/确认对应断言。源代码未改，不需新部署。
 
 首版宿主5过仍被Root因业务夹具错误拒绝：FIRST_PLAN未trim/upper/空白固定回复，SECOND_PLAN顺带修了非指定行为。DS集中返工后两版合成代码正确且只指定空白句不同，加入受控本地合成代码核对，不执行供应商或Dify代码。最终D/work/cross-stage414-a3b796d440d346fab1870d3cc08042a3实际6过（2新+4补强既有，pytest13.86/进程14.413s），一条已有依赖弃用提示，不加中间5；Root完整新文件/原11行差异已审，S/audit-cross-stage414-root.py独立6输入/完整图精确差异/产品源码未变/原28Task预算密文资产12根965保持通过，回执D/work/cross-stage414-root-09059264cf4d44a284186834811ffdd1/result.json。全程临时Store/假传输，0真实产品模型/Dify/生产Task/Key。新消息令intake stale不等于禁止生成草案，现有草案语义保持；静态flag均false，不提升真实模型质量。
 
-下一步提交/推送已验源与任务书/日志后关414，再按B/C已明确范围先有界审组合缺口。普通队列无pending时先核原需求，不为耗额度造微任务/全量或重复已验安装；B/C已有覆盖充分就复用。用户本次要大包没有批准真实413，后续产品真实调用仍待下面一次直接范围答复。
+414源已提交，当前合并关单日志后一次push并原机干净ff-only同步，无需重启。下一步按大包B的手改保留/最新源/冲突/恢复/环境映射先有界核已有覆盖，选最强真实组合缺口再入队，由同一DS整包实施/Root集中验收；随后C同样流程。普通队列无pending时先核原需求，不为耗额度造微任务/全量或重复已验安装；B/C已有覆盖充分就复用。用户本次要大包没有批准真实413，后续产品真实调用仍待下面一次直接范围答复。
 
 413仍need-user：docs/normal-user413-model-plan-20261207.md（原已推4c58e55版本）新Task1/正常UI，3消息+2规划最多11产品模型HTTP、各6000输出tokens/120秒、整批60分钟、累计估算.300；Dify管理/登录/资源/Service/库均0，旧28/965保持。正常有效访谈一次明确代理复核及每版一次有限小修留痕，无效来源候选不得改判，异常停不重试。拟保守68→79/账本3.655473652→3.955473652，仅直接批准后才消费，当前新增0，不借旧409余9槽。本轮大包委派不代替这次批准。
 
