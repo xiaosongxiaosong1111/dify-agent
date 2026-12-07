@@ -6,7 +6,7 @@
 
 ## 三个连续工作包
 
-已写可直接派发的详细MD：[B任务415](deepseek-task415-preservation-migration-20261207.md)、[C任务416](deepseek-task416-material-planning-20261207.md)。B已实施/最终8项验过并有源提交关闭，C416已由DeepSeek整包实施、返工且宿主1条连续测试及Root独立保护验收通过，待本次源提交后关闭；三包均未改应用源码。
+已写可直接派发的详细MD：[B任务415](deepseek-task415-preservation-migration-20261207.md)、[C任务416](deepseek-task416-material-planning-20261207.md)。B已实施/最终8项验过并有源提交关闭，C416已由DeepSeek整包实施、返工且宿主1条连续测试及Root独立保护验收通过，源a00ccdef9b8862fd7b89d87ff30b7a487b4b9139存在且416已关闭；三包均未改应用源码。
 
 | 包 | 具体连续工作 | 交付终点 | 当前条件 |
 | --- | --- | --- | --- |
