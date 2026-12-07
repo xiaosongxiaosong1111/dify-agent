@@ -6,7 +6,7 @@
 
 ## 三个连续工作包
 
-已写可直接派发的详细MD：[B任务415](deepseek-task415-preservation-migration-20261207.md)、[C任务416](deepseek-task416-material-planning-20261207.md)。B已实施且最终8项过，C待B源提交关闭后进入队列，不并行改共享源。
+已写可直接派发的详细MD：[B任务415](deepseek-task415-preservation-migration-20261207.md)、[C任务416](deepseek-task416-material-planning-20261207.md)。B已实施/最终8项验过并有源提交关闭，C已作为416顺序入队，不并行改共享源。
 
 | 包 | 具体连续工作 | 交付终点 | 当前条件 |
 | --- | --- | --- | --- |

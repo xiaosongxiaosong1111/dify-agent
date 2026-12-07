@@ -14,11 +14,11 @@ P=E:\workSpace\dify-agent原项目/生产；D=E:\workSpace\sierra-chatflow-offli
 
 ## 3. 当前工作与下一步
 
-415当前doing，实施/Root验收已过、待源提交再关闭。用户明确任务MD交DeepSeek全程做/Root只验收；公开docs/deepseek-task415-preservation-migration-20261207.md和C任务416均已写好。DS find28720/do20408/fix5850正常0，会话c20722db-2144-4f03-b976-a6d2f133beb3。新test_preservation_migration_415.py和八段报告、任务MD执行记录由DS交付，无产品源/旧测试变更。两组合：完整DSL引用/overlay快照恢复后旧保留确认阻断，正常重merge/确认/build/静态包保留upper与布局；E1→E3源环境切换使旧draft/token不可复用，固定E1旧App在E3无基线422，显式discard后新上传/E4新draft r2可继续。后者不是实际迁移完成，can_apply=false和legacy下游夹具已披露，不当空任务/真实客户权限通过。
+415已done，已验源7eeebeebe0b23b462eb9f32123788b10ba980cd5存在，当前关单提交后一次push同步。用户明确任务MD交DeepSeek全程做/Root只验收；公开docs/deepseek-task415-preservation-migration-20261207.md和C任务416均已写好。DS find28720/do20408/fix5850正常0，会话c20722db-2144-4f03-b976-a6d2f133beb3。新test_preservation_migration_415.py和八段报告、任务MD执行记录由DS交付，无产品源/旧测试变更。两组合：完整DSL引用/overlay快照恢复后旧保留确认阻断，正常重merge/确认/build/静态包保留upper与布局；E1→E3源环境切换使旧draft/token不可复用，固定E1旧App在E3无基线422，显式discard后新上传/E4新draft r2可继续。后者不是实际迁移完成，can_apply=false和legacy下游夹具已披露，不当空任务/真实客户权限通过。
 
 Root集中要求把首版“422或200”的探索断言收紧为固定seed422，DS已修并保留Task/reference/draft/ledger不变及新源正路。最终D/work/preservation415-d5ed448b024a4a328ea25793ae8f500a宿主8过（新2+旧6，pytest7.22/进程7.692s）；初版7ec227fa的8不累加。Root完整源码/引用源/实际配置确认处阻断语义已审，独立保护回执D/work/preservation415-root-6d6e0edf66a141bc8636c81619551fad/result.json核28Task/12根965/预算密文资产保持，产品源无变。0真实产品模型/Dify/生产Task/Key，无新部署，仍0.417。
 
-下一步提交已验B源/报告/日志，存在提交后关415，再将docs/deepseek-task416-material-planning-20261207.md入队并派第一阶段find。Root只验收/具体反馈/Git，不接手补应用；普通可逆本机事项不用再问用户，413新真实范围保持need-user。
+416已入队doing，任务docs/deepseek-task416-material-planning-20261207.md；下一动作派第一阶段find：只读核现有材料来源/冲突/配置/正常模型计划上下文/交付证据，至多2个实质组合缺口后Root定精确do范围，不重复410/414。415已闭，严格串行。Root只验收/具体反馈/Git，不接手补应用；普通可逆本机事项不用再问用户，413新真实范围保持need-user。
 
 414大工作包A已done，已验源191949cd582e1ac920eddb2ec596db3c6e426246存在，当前关单提交记录最终状态。路线docs/deepseek-large-work-packages-20261207.md，三包A完整使用/失败/交付历史，B改动保留/迁移，C资料到规划配置；B/C是有前置候选，先核已有覆盖再入队，不假造欠缺功能，不自动并行改共享源。Root拒绝重写已有完整Chatflow夹具，也不新增历史ZIP重下载或重跑398。
 
