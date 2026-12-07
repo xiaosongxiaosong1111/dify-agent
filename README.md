@@ -1,8 +1,8 @@
 # Sierra
 
-详细派单MD：[B改动保留与迁移](docs/deepseek-task415-preservation-migration-20261207.md)已由DeepSeek实施、Root整包验收；[C资料到规划配置](docs/deepseek-task416-material-planning-20261207.md)已备好，按队列接续。Root负责验收，应用实现与自查交DeepSeek。
+详细派单MD：[B改动保留与迁移](docs/deepseek-task415-preservation-migration-20261207.md)已由DeepSeek实施、Root整包验收；[C资料到规划配置](docs/deepseek-task416-material-planning-20261207.md)已由DeepSeek完成两组合并经Root验收，见[实际报告](docs/deepseek-task416-phase2-report.md)。Root负责验收，应用实现与自查交DeepSeek。
 
-[DeepSeek大块连续任务](docs/deepseek-large-work-packages-20261207.md)：A完整使用/改版/失败/交付历史、B改动保留与迁移、C资料到配置联动。A已完成实施与集中验收，后续包先核已有覆盖再入队；不把条件项当欠缺功能。
+[DeepSeek大块连续任务](docs/deepseek-large-work-packages-20261207.md)：A完整使用/改版/失败/交付历史、B改动保留与迁移、C资料到配置联动。A/B/C三包均由DeepSeek实施并完成集中验收；均为离线联动证据，真实质量与客户条件继续单列，不把条件项当欠缺功能。
 
 [0.417来源反馈](docs/intake-source-feedback412.md)：已实现安全定位与正常人工复核指引，55项定向过；不放宽来源校验、不自动重发。0.417已保护部署，旧28任务及965封存保持。[下一整批方案413](docs/normal-user413-model-plan-20261207.md)已备待直接批准。
 
@@ -12,7 +12,7 @@
 
 [0.414核心测试与分层报告](docs/release-acceptance-report-20261129.md)：当时三文件52/52通过，含32项新测/已有/待验覆盖表；全项目正式业务验收未全部闭合。
 
-当前版本 **0.417.0** 已部署；修复同会话等待业务的状态专项漏识别，定向90项过，旧数据及965封存保持。售后 Chatflow 两版各6/6、14轮Service及原生轨迹、双ZIP已真实通过，订单明确为模拟；原模型与人工纠正历史均保留。[实际结果](docs/reviewed-run398-live-result-20261129.md)。
+当前版本 **0.417.0** 已部署；提供安全来源错误定位及人工复核指引，55项定向过；此前0.416状态专项漏识别修复90项证据保留。旧数据及965封存保持。售后 Chatflow 两版各6/6、14轮Service及原生轨迹、双ZIP已真实通过，订单明确为模拟；原模型与人工纠正历史均保留。[实际结果](docs/reviewed-run398-live-result-20261129.md)。
 
 [前15项逐项对账](docs/first15-delivery-review-20261129.md)：01—15对应339—353，限定开发/复核与定向验收15项已完成（10项修复部署、5项既有实现复核）；真实语义与完整用户体验按行列明，不当最终业务签收。
 
