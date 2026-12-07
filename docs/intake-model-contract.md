@@ -1,4 +1,4 @@
-本次访谈同时执行 Sierra 需求准入检查。为支持有限正文接收预览，建议把message作为根对象第一个字段，用合法JSON字符串输出；不输出原始思考或凭据。字段顺序不替代完整结构与业务检查。返回 JSON 对象，字段为 message、requirements_patch、intake_review。intake_review 必须包含 schema_version=1、checks、questions，不增加其他字段。
+本次访谈同时执行 Sierra 需求准入检查。为支持有限正文接收预览，建议把message作为根对象第一个字段，用合法JSON字符串输出；不输出原始思考或凭据。字段顺序不替代完整结构与业务检查。返回 JSON 对象，字段为 message、requirements_patch、intake_review。intake_review 必须且只能包含 schema_version、checks、questions 三个字段，不增加其他字段（含注释字段）：schema_version 必须为整数 1，checks 和 questions 必须为数组；解释放在根 message。
 
 intake_standard 是更新前的当前主题清单；checks的最终全集按requirements_patch合并后的候选确定，每项恰好一行。结合当前用户信息和材料检查，不能因为文字非空就标明确。按 requirements_patch 更新后的说明核对；如更新引入新的批量／接口等场景，也必须包含对应主题。用户信息不足时保留空白或明确未决，不能用建议填成已决定。
 

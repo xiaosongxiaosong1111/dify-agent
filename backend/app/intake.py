@@ -15,6 +15,8 @@ def model_review_outline(task):
     """Give the model exact current identifiers instead of asking it to infer them."""
     return {
         'required_check_topics':[row['id'] for row in topics(task)],
+        'review_fields':['schema_version','checks','questions'],
+        'review_rule':'intake_review只允许review_fields三键；schema_version必须为整数1，checks和questions必须为数组；不增加注释字段，解释放在根message。',
         'topic_rule':'required_check_topics和intake_standard是更新前标准；checks必须按requirements_patch合并后的候选逐项返回。候选正文即使是拟议或needs_input，触发新专项也须增加对应检查；不添加未触发主题或为凑清单新增业务。',
         'conditional_check_topics':[{'id':key,'label':SPECIAL[key][0],'text_pattern':pattern} for key,pattern in PATTERNS.items()],
         'candidate_topic_rule':'conditional_check_topics仅为可触发的ID目录，不是全选清单；按候选需求及原需求用户消息匹配，当前图触发的主题也保留。知识库、检索、根据资料回答或资料问答触发retrieval，不能仅因knowledge已检查而省略；查询订单、订单查询或查订单触发external，仅要求核对资源范围、接口或明确模拟条件，不表示资源存在或已批准。仅让用户查订单号或订单编号作为输入不会单独触发该项。例：原8个基础主题，候选新增知识库检索则须9行，含retrieval；仍有缺口可标needs_input，不用建议自证complete。外部接口匹配需排除sierra_runtime_entry明确的本机空值/错误返回契约说明；真实业务接口仍需external。',
@@ -168,7 +170,12 @@ def _missing_source_detail(ref):
     return '来源缺失：所选来源不在程序实际提供的来源中；requirement仅可引用更新前已保存非空且在intake_sources中实际提供的字段，本轮requirements_patch不能自证'
 
 def validate_review(task,value,*,evidence_task=None):
-    if not isinstance(value,dict) or set(value)!={'schema_version','checks','questions'} or type(value['schema_version']) is not int or value['schema_version']!=1:raise ReviewContractError('需求检查须包含 schema_version=1、checks 和 questions。')
+    if not isinstance(value,dict):raise ReviewContractError('intake_review 必须是 JSON 对象。')
+    exact=('schema_version','checks','questions')
+    missing=[key for key in exact if key not in value]
+    if missing:raise ReviewContractError('intake_review 缺少必需字段：'+'、'.join(missing)+'。')
+    if set(value)-set(exact):raise ReviewContractError('intake_review 只能包含 schema_version、checks、questions 三个字段；不接受额外字段。')
+    if type(value['schema_version']) is not int or value['schema_version']!=1:raise ReviewContractError('intake_review.schema_version 必须为整数 1。')
     rows=value['checks'];expected={t['id'] for t in topics(task)};seen=set();available=sources(evidence_task if evidence_task is not None else task)
     if not isinstance(rows,list) or len(rows)!=len(expected):raise ReviewContractError(f'需求检查主题数量不匹配：当前标准为 {len(expected)} 项，须逐项覆盖，不能添加未触发主题或省略主题。')
     for row in rows:

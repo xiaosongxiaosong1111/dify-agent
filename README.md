@@ -1,10 +1,12 @@
 # Sierra
 
+[413真实页面结果](docs/normal-user413-live-result-20261207.md)：新任务两次访谈后因review额外字段严格拒绝而停止，估算settled0.010426992 USD、0unknown/Dify，没有计划或双ZIP。[417合同反馈修复](docs/intake-structure-feedback417.md)已由DeepSeek实施，宿主15+Root独立11定向过，严格校验保持，0.418待保护部署；不重放已停止批。
+
 详细派单MD：[B改动保留与迁移](docs/deepseek-task415-preservation-migration-20261207.md)已由DeepSeek实施、Root整包验收；[C资料到规划配置](docs/deepseek-task416-material-planning-20261207.md)已由DeepSeek完成两组合并经Root验收，见[实际报告](docs/deepseek-task416-phase2-report.md)。Root负责验收，应用实现与自查交DeepSeek。
 
 [DeepSeek大块连续任务](docs/deepseek-large-work-packages-20261207.md)：A完整使用/改版/失败/交付历史、B改动保留与迁移、C资料到配置联动。A/B/C三包均由DeepSeek实施并完成集中验收；均为离线联动证据，真实质量与客户条件继续单列，不把条件项当欠缺功能。
 
-[0.417来源反馈](docs/intake-source-feedback412.md)：已实现安全定位与正常人工复核指引，55项定向过；不放宽来源校验、不自动重发。0.417已保护部署，旧28任务及965封存保持。[下一整批方案413](docs/normal-user413-model-plan-20261207.md)已备待直接批准。
+[0.417来源反馈](docs/intake-source-feedback412.md)：已实现安全定位与正常人工复核指引，55项定向过；不放宽来源校验、不自动重发。0.417已保护部署，旧28任务及965封存保持。[413原方案](docs/normal-user413-model-plan-20261207.md)已按用户“开始”执行停止，旧范围和余槽保持。
 
 [DeepSeek连贯总任务书](docs/deepseek-continuous-work-order-20261129.md)：六个工作包和可复制的16步执行请求，DeepSeek调查/实现/自查，Root逐包验收与返工。0.415已部署：完成冲突/覆盖确认后可正常下载静态包；新8项与相关旧8项通过。
 
