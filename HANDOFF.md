@@ -8,7 +8,7 @@ D=E:\workSpace\sierra-chatflow-offline（开发克隆）；P=E:\workSpace\dify-a
 
 ## 2. 已交付与当前运行
 
-产品源e41084035a11794daf5d7d154db5e670d965cf98已推/原机同步，之后关单提交以git当前为准。当前0.416.0-df4109c4ec87a9f5c38b/298文件/PID23348，P/.runtime/snapshots/该build/backend。manifest SHA86acf700ac878431babedae48b915397a4512db8b728e86048fc37cc00b3ecd6，content SHAdf4109c4ec87a9f5c38bdf77830dccc11e046283f2dbcf5d23f94ede0b58c929。原stop/start部署、所属管理员/解释器/完整app-dir/所有源与快照/health200/页面核过。0.415/PID33092及更早0.414/PID40540均已由原stop正常停止，旧证据保留。
+产品源9eb5b7175f556a849f66d09e11ef2be50f3f2ddc已推/原机同步，之后关单提交以git当前为准。当前0.417.0-5fbaad55b4ac75e4518e/298文件/PID16540，P/.runtime/snapshots/该build/backend。manifest SHA6f3eabc2139825e0acfc58e7aac8b51879aabb33ae66e9253d876b2af1679f3d，content SHA5fbaad55b4ac75e4518ebdb1119072ee6cef5f336d8e8cf1d495b2475744522e。原stop/start部署、所属管理员/解释器/完整app-dir/所有源与快照/health200/页面核过。0.415/PID33092及更早0.414/PID40540均已由原stop正常停止，旧证据保留。
 
 410已done：正常API材料→冲突/覆盖确认→配置失效→ZIP抓到报告内部confirmation.token误报，DS最小修两处报告深拷贝投影，不改API/存储/通用凭据扫描。最终新8+Root直接旧8定向过，不能累加中间6/7。S/audit-report-token410-deployment.py的P/work/report-token410-deployment前后及D/work/continuous410-root-*证据成功一次不可覆写；当时27Task保护基线不能直接用于当前28Task。
 
@@ -18,11 +18,13 @@ D=E:\workSpace\sierra-chatflow-offline（开发克隆）；P=E:\workSpace\dify-a
 
 本轮2026-12-07先核D/P干净且HEAD165ee3a5894a85b5b7f7209c13bc163344682244，原机health200/0.416.0-df4109c4ec87a9f5c38b；全部28Task/12根及965与411前后基线完全同，0新增产品模型/Dify。用户“继续”按持续开发/DeepSeek委派处理，不另授付费批或借409余槽。
 
-当前唯一doing为412，源已验、待提交/部署才关闭。DeepSeek find5809/do42490/fix35879正常0，会话4a13d03f-facc-4914-8df3-25962483b6f8；原始来源/patch分离正确，仅实质补安全定位和复核指引，不把模型不遵守当校验器错误。源仅intake.py来源说明/诊断、main version0.417、契约一行；新5条合成测试。Root完整diff核 sources/model_sources/topics/context/digest AST不变，main仅version，严格门禁谓词等价。
+412已done，源9eb5b7175f556a849f66d09e11ef2be50f3f2ddc存在并已推/同步/保护部署。DeepSeek find5809/do42490/fix35879正常0，会话4a13d03f-facc-4914-8df3-25962483b6f8；原始来源/patch分离正确，仅实质补安全定位和复核指引，不把模型不遵守当校验器错误。源仅intake.py来源说明/诊断、main version0.417、契约一行；新5条合成测试。Root完整diff核 sources/model_sources/topics/context/digest AST不变，main仅version，严格门禁谓词等价。
 
 首版宿主19过但Root具体要求补合法已存requirement提示、删除手造失败attempt，改正常POST messages失败→同Task preview422；最终宿主D/work/source-evidence412-a211e74e2b6b4e3995ab8d1881277b83为18过（pytest3.18/进程3.675s），Root D/work/source-evidence412-root-8f11709b0ebc4437b08365217890f1dc独立37过（7.36/7.827s），最终55不加中间19，均既有依赖弃用提示。正常未确认message证据可保存，patch自证/错引文拒绝，副作用/费用/未应用候选保持，错误不反射模拟秘密。0真实产品模型/Dify/新Task/凭据读取，不接续409。
 
-下一步自主提交推送源与日志，P干净ff-only同步；S/audit-source-evidence412-deployment.py capture已成功一次，P/work/source-evidence412-deployment/before.json/preflight.json含28Task/12根965/预算密文资产不可覆写。原PID23348/.416归属/完整快照须再次核验后用原stop/start部署，再verify，不按端口杀进程。产品真实引用质量与完整生成仍需新具体范围，不自动借旧槽。
+412已核原PID23348所属管理员/完整旧快照及全部根不变无inflight，原stop/start部署0.417.0-5fbaad55b4ac75e4518e/298/PID16540。所属SC-202405292011/Administrator、P/.venv Python和完整app-dir匹配，health200/OpenAPI/页面/所有源与快照一致。S/audit-source-evidence412-deployment.py capture/verify各成功一次，P/work/source-evidence412-deployment/before.json/preflight.json/after.json不可覆写；28Task/全部预算密文资产/12根965前后完全同，0新增真实调用。
+
+下一项413为need-user，具体新整批方案docs/normal-user413-model-plan-20261207.md已由Root提出并审范围：新Task1/正常UI，3消息+2规划最多11产品模型HTTP、每6000输出tokens/120秒、整批60分钟、累计估算.300；旧28/965保持，Dify所有请求/资源0。仅已有受限格式修复，允许有效访谈上的一次明确代理人工复核及每版一次小修，均留痕、不把无效来源改判通过。来源失败/技术/unknown/needs_decision等停不重试。拟保守模型68→79/估算账本3.655473652→3.955473652，旧409余9和其它旧预留不借退。当前未批准，Task/产品模型/Dify新增0。需这一次新范围直接答复才执行；普通“继续”不重放旧409。不创建重复执行器/无意义测试，普通队列无pending不代表全验收。
 
 409已经执行并停止，不能继续其付费阶段。最新用户是在上一条明确409为唯一下一批、完整具体范围待确认说明后回复“继续”；Root把该自然语言限定绑定409，S/normal-user409-live-authorization.json独占记录原话、上下文和Root解释，不宣称异步勾选，不扩大其它范围。方案SHA1a40bd3bd4bb9866ec1e591758fbb19ffd1061819fc8c609bb10093b79d7c10e/源2bdbcfa。旧“仍待确认”文档是较早状态，按此最新实际记录。
 
@@ -52,7 +54,7 @@ docs/delivery-status-20261129.md、remaining-acceptance-20261129.md是清晰交�
 
 391、395、398及所有历史包已消费绝不重放；详各reviewed-run*-live-result文档/旧S回执。391技术停13GET/1登录/各1资源/1Service，926封存；39526GET/1登录/5新Service后缺号业务失败、唯一4GET诊断停，944封存；39880GET/1登录/各2资源/14Service/12启动成功后965封存。旧18/18任务/环境202bfb35-2f92-47c1-bc1b-eac32082181d/空间c3306c18-ceb2-4bee-b2d1-796ce2048f17及Key归档保持。运行连接registered_unverified不擅改verified，已有Service回执另列。
 
-后续部署先核PID23348所属管理员、P/.venv解释器、完整快照app-dir和298文件，使用原stop.ps1/start.ps1，不按端口杀进程。新28Task需新只读基线保护，不覆盖旧27基线/已成功审计。后端未跑时原start等health200。工具/文档不必重建前端或全测。
+后续部署先核PID16540所属管理员、P/.venv解释器、完整快照app-dir和298文件，使用原stop.ps1/start.ps1，不按端口杀进程。新28Task需新只读基线保护，不覆盖旧27基线/已成功审计。后端未跑时原start等health200。工具/文档不必重建前端或全测。
 
 ## 6. 提交与验收纪律
 
