@@ -21,7 +21,7 @@ def model_review_outline(task):
         'prebuild_review_rule':'“先整理草案和逐项核对，待我/用户确认再搭建”及省略连接词的“先整理草案逐项核对，待用户确认后再搭建”是本次搭建前草案复核，不因此新增batch；逐项处理业务数据、核对订单、多条、数组、批量或已有迭代图仍必须检查batch，不能省略真实业务。',
         'plan_preservation_rule':'“其余节点、字段、模型参数等须逐项保持”仅约束现有流程的修改范围，不因此新增业务batch；此例外须明确从节点或节点ID起列流程属性，并以保持/保留结束。其它业务字段、订单逐项处理、数组、多条、批量或已有迭代仍触发batch；原话和原始证据保留。',
         'material_sources':[{'id':m['id'],'name':m['name']} for m in task.get('materials',[]) if m.get('status')=='parsed'],
-        'source_rule':'material证据的id必须使用这里的真实id，不能使用文件名；quote必须逐字来自该来源。',
+        'source_rule':'required_check_topics是检查主题ID不是证据来源ID。requirement仅可引用更新前已保存非空且在intake_sources中实际提供的字段，本轮requirements_patch不能自证用户已决定；用户本轮说明应用其原始message ID/逐字引文。material证据使用material_sources中的真实id，不能使用文件名；decision/test_case按各自实际提供的来源核对，intake_sources不是所有来源种类的唯一目录。所有quote必须逐字来自所选来源。',
         'question_fields':['topic','question','recommendation','reason','experience','cost','manual_work'],
         'question_rule':'追问字段必须逐字使用question_fields，人工影响字段为manual_work，不能写manualWork；每个追问的topic必须对应一个status=needs_input的检查项。同一topic最多一问，该主题的多个缺口合并在同一问题中，只挑1—3个优先主题；全部明确时questions必须为空，不能一边写complete一边追问。',
         'decision_rule':'已明确的模型和参数不是笔误推测；可用状态留待资源核对。缺少准备好的资源不自动等于业务需求不清。',
@@ -158,6 +158,15 @@ def base_gaps(task):
     gaps += [{'topic':'materials','detail':f'材料“{m.get("name",m["id"])}”需成功解析并确认参考方式。','question':'请补充可读取资料，并明确借鉴、保留指定内容或严格复现。'} for m in task.get('materials',[]) if m.get('status')!='parsed' or not m.get('reference_mode')]
     return gaps
 
+_SOURCE_EVIDENCE_HINT='请引用程序实际提供的原始 message、material、decision、test_case 或已保存非空requirement（非本轮requirements_patch）的逐字原文；也可在需求页使用“逐项人工复核”，人工复核仍须正常确认，非模型验证，也不自动重试、自动重发或再次调用模型。'
+
+def _source_error(detail):return ReviewContractError(f'需求来源引文不存在（{detail}）。{_SOURCE_EVIDENCE_HINT}')
+
+def _missing_source_detail(ref):
+    if ref['kind']=='requirement' and ref['id'] in BASE:
+        return f'来源缺失：字段「{BASE[ref["id"]][0]}」在本轮更新前没有已保存的非空原文，本轮requirements_patch不能作为证据'
+    return '来源缺失：所选来源不在程序实际提供的来源中；requirement仅可引用更新前已保存非空且在intake_sources中实际提供的字段，本轮requirements_patch不能自证'
+
 def validate_review(task,value,*,evidence_task=None):
     if not isinstance(value,dict) or set(value)!={'schema_version','checks','questions'} or type(value['schema_version']) is not int or value['schema_version']!=1:raise ReviewContractError('需求检查须包含 schema_version=1、checks 和 questions。')
     rows=value['checks'];expected={t['id'] for t in topics(task)};seen=set();available=sources(evidence_task if evidence_task is not None else task)
@@ -174,7 +183,10 @@ def validate_review(task,value,*,evidence_task=None):
         for ref in refs:
             if not isinstance(ref,dict) or set(ref)!={'kind','id','quote'} or not all(isinstance(ref.get(k),str) for k in ref):raise ReviewContractError('需求来源格式不正确。')
             source=available.get((ref['kind'],ref['id']))
-            if not source or not ref['quote'].strip() or len(ref['quote'])>3000 or ref['quote'] not in source:raise ReviewContractError('需求来源引文不存在，不能编造已明确的依据。')
+            if not source:raise _source_error(_missing_source_detail(ref))
+            if not ref['quote'].strip():raise _source_error('引文为空：已有来源，但引文为空，不能作为明确依据')
+            if len(ref['quote'])>3000:raise _source_error('引文超过3000字：已有来源，但引文超过允许长度，不能作为明确依据')
+            if ref['quote'] not in source:raise _source_error('引文不逐字：已有来源，但引文不是该来源原文的逐字片段')
         if key in BASE and row['status']=='complete' and any(g['topic']==key for g in base_gaps(task)):raise ReviewContractError('空白／拟议字段不能标记为已明确。')
     questions=value['questions'];asked=set();gaps={r['topic'] for r in rows if r['status']=='needs_input'}
     if not isinstance(questions,list) or len(questions)>3 or (gaps and not questions) or (not gaps and questions):raise ReviewContractError('有缺口时应给 1—3 个优先问题，已齐全时不能仍有待答问题。')

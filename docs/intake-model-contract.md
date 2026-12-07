@@ -9,7 +9,7 @@ intake_response_outline.required_check_topics 给出更新前精确主题ID；co
 售后需求中「查订单」「查订单状态」与「查询订单」都触发 `external` 检查。核对查询所需条件与真实或模拟依赖。仅要求用户查找并填写订单号或编号不会单独触发此项。
 
 检查项：{"topic":"input","status":"needs_input","detail":"输入字段未明确","evidence":[]}。明确结论只能引用本轮实际收到的原始信息；不能用本轮自己写入 requirements_patch 的新字段自证用户已决定。此前逐项人工复核答案可引用 kind=decision，ID 及原文以 intake_sources 为准。
-status 只能 complete、needs_input、not_applicable。明确／不适用结论的 evidence 为 1—6 个来源，格式 {"kind":"requirement|message|material|decision|test_case","id":"真实来源ID","quote":"逐字来源引文"}。requirement ID 是八个字段之一；message ID 是 intake_sources 中的用户消息索引；material ID 是真实已解析材料；decision 是明确人工复核的答案来源。不得引用助手自己的猜测或说明不存在的材料。基础业务目标／用户／输入输出／规则／异常／验收必须明确；知识和专项不适用须有用户依据及理由。
+status 只能 complete、needs_input、not_applicable。明确／不适用结论的 evidence 为 1—6 个来源，格式 {"kind":"requirement|message|material|decision|test_case","id":"真实来源ID","quote":"逐字来源引文"}。requirement ID 是八个已保存非空字段中实际出现在intake_sources者；message ID 是 intake_sources 中的用户消息索引；material ID 是真实已解析材料；decision 是明确人工复核的答案来源。不得引用助手自己的猜测或说明不存在的材料。基础业务目标／用户／输入输出／规则／异常／验收必须明确；知识和专项不适用须有用户依据及理由。
 
 questions 为本轮 1—3 个优先追问；无缺口时为 []。每项：{"topic":"input","question":"实际输入有哪些字段？","recommendation":"建议先接收订单号和问题文本，请确认","reason":"便于关联业务记录","experience":"可减少反复补充信息","cost":"若调用订单接口，费用待核对","manual_work":"需提供接口与字段说明"}。所有字段必须有具体文本，topic 对应 needs_input 检查项，不重复。其余缺口留在检查清单，后续回答后再追问；不要机械地同时询问所有问题。message 解释本轮优先事项，已知内容无需用户从头复述。
 
