@@ -21,3 +21,7 @@ DeepSeek先窄核IntakePanel、backend/app/intake.py ManualRequest/manual、back
 - Root核完整diff/脚本/三处修正，`backend/app/intake.py`逐字未改、`backend/app/main.py`仅0.418→0.419版本一处、无其它产品变更；原30Task（含419 r6）/12根965/预算密文资产保持；产品模型总仍仅419两次，开发检查模型/Dify为0。
 - 新0.419尚待源提交/保护部署，不能写已部署或419完整主线通过；私有结果目录`work/intake-actor423-881bc9e289c14c4a89e1b524b3dc88d3`与`P/work/intake-actor423-deployment/before.json`/`preflight.json`保持，不读取/提交，后续部署由Root执行。
 - 上轮do51568退出1可能为限时且无完成报告，不是已证额度耗尽；同网关99513续完正常0，未提高预算/超时或换账号/模型，不冒称上轮成功。
+
+## Root关单
+
+已验源c35162b存在且0.419.0-3d94eb7200243c039fb1/298/PID9688已按原stop/start保护部署；30Task/12根965/预算密文资产保持。423 done，自动进入424剩余主线方案；419仍stopped。详细Root实际部署见实施报告末节，前述待部署为历史阶段。

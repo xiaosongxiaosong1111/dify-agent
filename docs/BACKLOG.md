@@ -773,4 +773,6 @@
 
 | 422 | 既有成果独立浏览器ZIP与报告实际取件 | 420的内置浏览器工具事件丢失，改用已有绝对Playwright依赖的全新隔离浏览器CLI；先DS核只读本机路径与安全白名单，再正常UI点击已保存r15 ZIP/报告并保存字节、Root核Task/修订/App与旧DSL。保留420失败，不重复其工具调用，不碰真实模型/Dify或生产写入。 | deepseek脚本报告 / codex验收 | done | 已验源9aaeab1f0cef存在；DS find40720/do69288/预审返工23037/本机夹具返工48835/报告39565与33451均正常0，会话6cda7180-a83f-43b9-bb92-a9446849b90e。最终Host 4.219s，两blob下载报告344484B/ZIP60068B，33本机GET/外部及写0；Root5成员manifest/旧398 DSL/报告同Task r15/仅3捕获时间差及29Task12根965预算密文资产核过。初检3.493s零下载失败保留，不累加；无产品改动/部署/真实模型Dify。docs/browser-delivery422-result-20261208.md。 |
 
-| 423 | 正常逐项复核的代理身份与依据入口 | 419真实验收发现后端agent_delegated/actor_note已有，正常表单缺入口且save不传；按任务MD先DS窄核，再最小前端/隔离UI payload检查与旧actor后端回归，不放宽准入/冒充人类签收，0真实请求。 | deepseek调查实施 / codex验收 | doing | 419停止后自动进入；Root未保存错误身份表单，原30任务/密文预算965保持。docs/deepseek-task423-intake-actor-ui-20261208.md。 |
+| 423 | 正常逐项复核的代理身份与依据入口 | 419真实验收发现后端agent_delegated/actor_note已有，正常表单缺入口且save不传；按任务MD先DS窄核，再最小前端/隔离UI payload检查与旧actor后端回归，不放宽准入/冒充人类签收，0真实请求。 | deepseek调查实施 / codex验收 | done | 已验源c35162b存在；旧组件缺控件反例、新8场景4假POST、旧actor8项与build过。0.419.0-3d94eb7200243c039fb1/298/PID9688已保护部署，30Task/12根965和预算密文资产保持。详docs/intake-actor-ui423.md；419不重放，自动下一424。 |
+
+| 424 | 已通过访谈后的正常页面剩余主线方案 | DeepSeek整包核正常代理复核/两次规划/原第三消息/双ZIP及有限人工纠正，复用419 r6、不重复付费访谈；拟明确改授9未派发槽与原未用估算，不新增Task或累计上界，真实执行另需直接改授。仅文档，0产品请求。 | deepseek方案 / codex验收 | doing | S/reviewed-ui424-plan.md已下达同网关，会话b21ea2a0-d799-4cd5-aa96-611a9f3bebdb；待实际交付/Root核源码路径、算术与边界后提交，未声称已批准真实执行。 |
