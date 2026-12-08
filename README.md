@@ -1,5 +1,7 @@
 # Sierra
 
+[下一独立完整体验方案418](docs/normal-user418-model-plan-20261208.md)已由DeepSeek拟写、Root具体返工并验清范围，待一次新批准：新Task1、最多11模型HTTP、估算0.300 USD、0Dify；纯文档当前没有真实新增，不借旧413余槽。
+
 [413真实页面结果](docs/normal-user413-live-result-20261207.md)：新任务两次访谈后因review额外字段严格拒绝而停止，估算settled0.010426992 USD、0unknown/Dify，没有计划或双ZIP。[417合同反馈修复](docs/intake-structure-feedback417.md)已由DeepSeek实施，宿主15+Root独立11定向过，严格校验保持，0.418已保护部署；不重放已停止批。
 
 详细派单MD：[B改动保留与迁移](docs/deepseek-task415-preservation-migration-20261207.md)已由DeepSeek实施、Root整包验收；[C资料到规划配置](docs/deepseek-task416-material-planning-20261207.md)已由DeepSeek完成两组合并经Root验收，见[实际报告](docs/deepseek-task416-phase2-report.md)。Root负责验收，应用实现与自查交DeepSeek。
