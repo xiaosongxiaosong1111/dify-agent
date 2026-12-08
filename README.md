@@ -1,5 +1,7 @@
 # Sierra
 
+[420浏览器取件观察](docs/browser-delivery420-review-20261208.md)：正常已有r15下载入口可用，自动化工具未返回文件路径，尚未完成浏览器文件验收；旧398/403结果保持。用户要求按队列连续推进，419新范围仍未批准。
+
 [下一独立完整体验方案418](docs/normal-user418-model-plan-20261208.md)已由DeepSeek拟写、Root具体返工并验清范围，待一次新批准：新Task1、最多11模型HTTP、估算0.300 USD、0Dify；纯文档当前没有真实新增，不借旧413余槽。
 
 [413真实页面结果](docs/normal-user413-live-result-20261207.md)：新任务两次访谈后因review额外字段严格拒绝而停止，估算settled0.010426992 USD、0unknown/Dify，没有计划或双ZIP。[417合同反馈修复](docs/intake-structure-feedback417.md)已由DeepSeek实施，宿主15+Root独立11定向过，严格校验保持，0.418已保护部署；不重放已停止批。

@@ -2,9 +2,11 @@
 
 ## 1. 工作入口与用户模式
 
+用户最新明确“按照任务进度继续，完成一项就自动开启下一项，直到全部结束”，不是指重复发真实调用。Root已撤回此前把泛化“继续啊一直调用”当419授权的解读；仅只读核对，无419授权文件/Task/产品模型。S/normal-user419-clarification.json保存原话与解释，419保持need-user。正常可行动pending完成验收和提交后自动下一项，临时条件项留状态，不因完成小模块停，也不造任务耗额度。
+
 P=E:\workSpace\dify-agent原项目/生产；D=E:\workSpace\sierra-chatflow-offline开发克隆；S=E:\workSpace\sierra-delegation私有派单/Root QA。每命令明确workdir；适用AGENTS和本第3节、docs/BACKLOG唯一队列优先。不通读项目或290KB历史，必要历史仅按编号。用户要求“大块连续任务MD交DeepSeek，Codex只验收”，不要Root代写应用/测试或改用内部Codex子agent。Root管需求/精确范围/整包验收/具体返工/Git部署；实际Claude Code网关192.168.0.224:3010/deepseek-flash实施自查。技能C:\Users\Administrator\.codex\skills\ds\SKILL.md，CLI其scripts/ds.mjs。只发必要源码/公开合成业务，不发Key/客户资料/全库/供应商原文/实际候选。
 
-开发网关普通网络波动按已有委托同网关续发；实际额度/信用/worker预算失败立即停，不重试/换号/购买/券/加预算。默认单调用540秒；本轮C首do无完成输出退出1，只有超时可能，没有额度失败证据。用户既有网络续发授权用于同一开发任务，不可因此重放已消费产品真实批。417 find29666/do98933、418 do25127/返工96494均已正常结束，无运行中的DS进程。
+开发网关普通网络波动按已有委托同网关续发；实际额度/信用/worker预算失败立即停，不重试/换号/购买/券/加预算。默认单调用540秒；本轮C首do无完成输出退出1，只有超时可能，没有额度失败证据。用户既有网络续发授权用于同一开发任务，不可因此重放已消费产品真实批。417、418和420相关DS调用均已正常结束，无运行中的DS进程。
 
 ## 2. 当前运行与交付事实
 
@@ -26,11 +28,13 @@ P=E:\workSpace\dify-agent原项目/生产；D=E:\workSpace\sierra-chatflow-offli
 
 **418计划项已done，已验源0ad229d192ac6f38c566a0c9732d92ad4e55de68存在**：DS方案do25127/返工96494正常0，会话b21ea2a0-d799-4cd5-aa96-611a9f3bebdb。docs/normal-user418-model-plan-20261208.md完整方案Git blob规范LF字节SHA c35810e54f8e1fa93575e846a89790db6fce71972ac06713caf80cbb561121c5；Root集中反馈去除要求用户填SHA/commit的额外负担、允许纯文档HEAD前进但产品快照仍须3615基线一致、旧.300预留与已settled.010426992分列，DS已修。Root完整读并核3条原消息/六例七轮/节点参数/8公共路径/预算算术与无应用变化，D/work/plan418-root-14e935fedb81448694f0853971871337/result.json过；无pytest/新产品请求。仅方案，未获真实新范围批准。
 
-**下一步是419 need-user**：仅待对已推418固定方案一次明确直接同意，不另造阶段确认。新Task1（29→30）/三message两plan正常5最多11模型HTTP/各6000输出tokens120s/整批60分钟/正常预算.300估算非账单硬限；保守模型79→90/估算账本3.955473652→4.255473652，只批准后记录。Dify全部0、原29/12根965/全settings/provider/env/预算密文资产保持，413余9槽与旧费用不退借。Root记录计划Git blob规范LF SHA/源与用户答复，不要求用户手填；Windows工作树CRLF原始字节SHA须另记，不能把正常行尾转换当业务范围变更。
+**420已记录blocked（工具取证）**：公开任务docs/deepseek-task420-browser-delivery-20261208.md、报告docs/browser-delivery420-review-20261208.md。DS find92421/do97821/返工59732均正常0，会话6cda7180-a83f-43b9-bb92-a9446849b90e。正常ZIP链纯本机GET且修订/App绑定，报告/artifact无前端修订头核对只是观察，未确认为新需求。Root正常选择已有Task337/r15并确认ZIP按钮enabled，唯一waitForEvent(download)+点击尝试工具请求35s却walltime3079.6592后丢continuation，无download对象/路径；不确定GET已发生或文件已落盘，不判产品失败/通过、不重复点击、不拿403 API包替代。两个常见下载目录未见前缀仅未定位，未全盘搜。浏览器轻量库存恢复但原事件对象未取回，不再用同一等待调用循环。
 
-本轮收尾执行统一push原GitHub（含417源3615cfd、关闭d9488b4、418方案源0ad229d与最后关单）并核完整remotehash，P干净ff-only同步。只含文档不重部署、不重跑15+11或旧真实批；不要把这些已完成项目重做。main实际HEAD/同步状态以Git及P/work/intake-structure417-deployment/git-sync-20261208.json最终回执为准；原始data/work/private/Key不提交。
+Root唯一前后回执D/work/browser420-e87fccd4c1be4921883846fb43b6ef09/before.json/after.json核29Task/12根965及预算密文资产完全保持；0新产品模型/Task/Dify/构建/发布/运行。源码与报告由DS读写，Root退回其将页面安全设计与工具失败混作因果的表述，DS已改为具体工具根因未定位；报告/宿主diff检查过，不代表浏览器文件验收。420在本次日志提交后跳过阻断项、自动下一可行动项。
 
-普通生成/双静态包真实质量仍未通过；合同/来源/技术/unknown异常整批停、没有后台预置或重放，有限人工复核/每版一次小修必须正常留痕且不改业务。当前“继续”只覆盖本地收尾和可审查方案，不授权新真实范围。若419未获批准且无其它具体可开发缺口，保持等待，不造微任务/无意义测试或谎称额度耗尽。
+**下一候选**：刚才快速“选任务→立即切页”曾仍停旧Task，单独点任务再待heading则成功，尚未确认是产品竞态还是自动化输入时序；可让DS窄核App refreshOne/withBusy/页面切换及既有隔离UI测试，只有合成延迟/身份反例复现产品错误才最小修复，不先认bug。必须先提交当前420报告/状态，随后按唯一队列入新调查项；不重用419产品范围，不读真实模型原文。
+
+419仍need-user，方案docs/normal-user418-model-plan-20261208.md原Git blob LF SHA c35810e54f8e1fa93575e846a89790db6fce71972ac06713caf80cbb561121c5保持。拟新Task1/最多11模型/估算.300/0Dify，79→90/3.955473652→4.255473652仅直接批准后；当前79/3.955473652不增。Windows工作树CRLF原始SHA另记，Root绑定计划/用户答复，不要求用户填hash。413/409已停止，所有余槽旧账本不借退。真实条件不足不是全项目完成，不做无意义调用或声称额度用尽。
 
 三大离线包证据保留：414源191949cd582e1ac920eddb2ec596db3c6e426246/最终6项（新2+旧补强4、13.86s），Root6行为输入及图仅指定句变化，初版5过仍因业务夹具错退回返工；415源7eeebeebe0b23b462eb9f32123788b10ba980cd5/最终8项（新2+旧6、7.22s），Root收紧固定E1旧App在E3无基线422，legacy下游/目标草稿can_apply=false边界保留；416源a00ccdef9b8862fd7b89d87ff30b7a487b4b9139/最终1条连续测试含两组合（3.42s/4.009s进程），材料进入正常模型替身→原ZIP→删旧源/旧token拒绝→新材料/422候选主动采纳manual→新ZIP。三个Root独立保护均过原28Task/12根965，均无应用源码改动或真实模型/Dify。详细会话/路径在各任务报告，不重复旧整批。
 
