@@ -6,7 +6,7 @@
 
 P=E:\workSpace\dify-agent原项目/生产；D=E:\workSpace\sierra-chatflow-offline开发克隆；S=E:\workSpace\sierra-delegation私有派单/Root QA。每命令明确workdir；适用AGENTS和本第3节、docs/BACKLOG唯一队列优先。不通读项目或290KB历史，必要历史仅按编号。用户要求“大块连续任务MD交DeepSeek，Codex只验收”，不要Root代写应用/测试或改用内部Codex子agent。Root管需求/精确范围/整包验收/具体返工/Git部署；实际Claude Code网关192.168.0.224:3010/deepseek-flash实施自查。技能C:\Users\Administrator\.codex\skills\ds\SKILL.md，CLI其scripts/ds.mjs。只发必要源码/公开合成业务，不发Key/客户资料/全库/供应商原文/实际候选。
 
-开发网关普通网络波动按已有委托同网关续发；实际额度/信用/worker预算失败立即停，不重试/换号/购买/券/加预算。默认单调用540秒；本轮C首do无完成输出退出1，只有超时可能，没有额度失败证据。用户既有网络续发授权用于同一开发任务，不可因此重放已消费产品真实批。417、418和420相关DS调用均已正常结束，无运行中的DS进程。
+开发网关普通网络波动按已有委托同网关续发；实际额度/信用/worker预算失败立即停，不重试/换号/购买/券/加预算。默认单调用540秒；本轮C首do无完成输出退出1，只有超时可能，没有额度失败证据。用户既有网络续发授权用于同一开发任务，不可因此重放已消费产品真实批。417、418、420、421相关DS调用均已正常结束；422尚未派调查。
 
 ## 2. 当前运行与交付事实
 
@@ -16,7 +16,7 @@ P=E:\workSpace\dify-agent原项目/生产；D=E:\workSpace\sierra-chatflow-offli
 
 ## 3. 当前工作与下一步
 
-最新已推/原机同步d208766750f39816a7b9dc4dda5cbc469a466693，A/B/C414—416均已done且离线验收。用户随后“那就开始吧”，Root按紧接的413待批准说明绑定本批，原话/上下文记录S/normal-user413-live-authorization.json，未伪称勾选。413唯一真实执行后已stopped，不能续阶段/重试。
+最新已推/原机同步bb7d4cce567f7d534d5fa81b7d326331b173f6db，A/B/C414—416均已done且离线验收。用户随后“那就开始吧”，Root按紧接的413待批准说明绑定本批，原话/上下文记录S/normal-user413-live-authorization.json，未伪称勾选。413唯一真实执行后已stopped，不能续阶段/重试。
 
 413新Task75db8e69-545a-4408-a396-e566b39bbfa0，名Sierra普通页面主线验收413，advanced-chat/未绑定环境/r4；正常UI新建/选助手/基础配置/累计预算.300，首模糊消息成功追问且无自动计划，六例七轮完整JSON设计逐项与409方案一致，第二完整业务+固定来源说明返回契约失败。实际2产品模型HTTP，settled估算0.010426992（首.0037542/次.006672792）、0unknown；0规划/ZIP/Dify。候选未应用，原需求状态及原28Task/全settings/provider/env/预算密文资产/其它11根和965封存保持，总29Task。保守模型79/估算账本3.955473652已按批准预留；余9槽/未用费用与旧全部保持，不自动借退。0.300非供应商账单硬限。
 
@@ -32,7 +32,9 @@ P=E:\workSpace\dify-agent原项目/生产；D=E:\workSpace\sierra-chatflow-offli
 
 Root唯一前后回执D/work/browser420-e87fccd4c1be4921883846fb43b6ef09/before.json/after.json核29Task/12根965及预算密文资产完全保持；0新产品模型/Task/Dify/构建/发布/运行。源码与报告由DS读写，Root退回其将页面安全设计与工具失败混作因果的表述，DS已改为具体工具根因未定位；报告/宿主diff检查过，不代表浏览器文件验收。420在本次日志提交后跳过阻断项、自动下一可行动项。
 
-**下一候选**：刚才快速“选任务→立即切页”曾仍停旧Task，单独点任务再待heading则成功，尚未确认是产品竞态还是自动化输入时序；可让DS窄核App refreshOne/withBusy/页面切换及既有隔离UI测试，只有合成延迟/身份反例复现产品错误才最小修复，不先认bug。必须先提交当前420报告/状态，随后按唯一队列入新调查项；不重用419产品范围，不读真实模型原文。
+**421已done，源0952a11存在**：DS find85851/do25243/返工96066与92584/报告88224均正常0，会话5457e1d6-9b66-44ef-8a2f-3c51b334128c。只新增tools/check_task_navigation421.cjs与两任务/报告MD；Root写精确范围，不代写测试。源码已有刷新目标/世代/修订守卫，切换中旧任务标题保持且busy禁用写操作。实际第一ui因合成缺planning/interviews、第二ui2因Playwright不将fieldset本身作为isDisabled控件失败；两轮具体退回DS纠正夹具/DOM属性检查，未改产品或放宽预期。最终同独立dist的ui3 3.303s/37唯一断言/49全合成GET/A、B详情各1、0写/foreign/未知/告警/console/pageerror过。Root完整读脚本和精确返工，D/work/navigation421-95432b46228d439191cb8a9d6b628a8e/root-review.json核37唯一/49合成及29Task/12根965/预算密文资产/当前0.418完全保持；三次不累加，不重跑构建或全量。未复现产品错误，不证明所有隔离或420具体工具根因。
+
+**下一步422 pending**：421关单提交后自动按docs/deepseek-task422-browser-file-closeout-20261208.md，让DS先窄核已有r15正常下载、ZIP/报告身份与只读本机GET白名单。原420内置浏览器事件故障不重复，改用既有Playwright依赖的新隔离浏览器CLI/同421独立dist，只读镜像可筛单Task，不改真实详情/下载字节；Root实际执行前必须审脚本完整白名单，非GET/其它Task/外部请求零。若可行，正常按钮ZIP/报告各点一次，90秒进程上限，真实文件/manifest/旧398 DSL哈希与29Task/965保护过才补齐；若条件仍阻断如实记录，不造任务。419无新批准、不调用真实模型/Dify/登录/发布/运行。
 
 419仍need-user，方案docs/normal-user418-model-plan-20261208.md原Git blob LF SHA c35810e54f8e1fa93575e846a89790db6fce71972ac06713caf80cbb561121c5保持。拟新Task1/最多11模型/估算.300/0Dify，79→90/3.955473652→4.255473652仅直接批准后；当前79/3.955473652不增。Windows工作树CRLF原始SHA另记，Root绑定计划/用户答复，不要求用户填hash。413/409已停止，所有余槽旧账本不借退。真实条件不足不是全项目完成，不做无意义调用或声称额度用尽。
 
