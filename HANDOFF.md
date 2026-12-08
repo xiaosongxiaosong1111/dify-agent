@@ -16,7 +16,7 @@ P=E:\workSpace\dify-agent（原项目/生产），D=E:\workSpace\sierra-chatflow
 
 ## 3. 当前工作与下一步
 
-**423已验收、源c35162b存在、0.419保护部署完成，BACKLOG done；自动进入424 doing。** 本轮D/P先前HEAD d438fd2；c35162b是本轮产品源，后续关单/方案仅文档。最终远程hash按实际Git核实，不凭本交接预写已推。
+**423已验收、源c35162b存在、0.419保护部署完成，BACKLOG done；自动完成424方案/源293c297存在；当前下一425 need-user。** 本轮D/P先前HEAD d438fd2；c35162b是本轮产品源，后续关单/方案仅文档。0.419产品与部署关单776ad4a22137c539a2f3ef0a5fca18e13d1bdce9已实际推送并完整remotehash验证、P干净ff-only同步；424方案及后续最终hash按实际Git核实，不预写已推。
 
 ### 419真实结果与停止边界
 
@@ -30,13 +30,15 @@ DS会话b21ea2a0-d799-4cd5-aa96-611a9f3bebdb，find77960正常0；do51568退出1
 
 私有D/work/intake-actor423-881bc9e289c14c4a89e1b524b3dc88d3与S/intake-actor423-output.txt保留。旧组件反例12.127秒exit1，明确缺身份UI/1假GET/0POST/pageerror空，不算通过。新UI5.384秒8场景全过/4真实浏览器假POST（2成功+422/409）/外部未知pageerror0，token/revision/8答案/6字段/actor/note实际断言。旧backend/tests/test_intake_actor.py仅8项过（pytest2.03秒/进程2.797秒），一次npm build11.791秒过；仅原依赖/大chunk提示。不跑全量，不重复无变化检查。Root独立源/AST范围/后端字节/30任务12根965保护过，root-review.json accepted_for_source_commit。报告docs/intake-actor-ui423.md末节是Root实际部署验收；前文待部署属历史阶段。
 
-### 下一424剩余主线方案（当前执行中）
+### 424方案已验、下一425真实剩余批待明确改授
 
-S/reviewed-ui424-plan.md已派同一DS会话，只允许两新文档docs/deepseek-task424-reviewed-ui-remaining-20261208.md、docs/reviewed-ui424-remaining-plan-20261208.md。没有新执行器/模型/UI脚本，不读work/data/私有S/真实模型原文/凭据。DS完成整包方案后Root完整核引用源码、正常UI路径、每个阶段验收、有限手修而非重写全图、节点配置确认、第三固定改版消息、原版先保存下载后改版及双ZIP比较、停止保护与预算算术；不足集中返工。
+S/reviewed-ui424-plan.md整包派单，do99357正常0；Root完整读初稿并集中退回预留inflight/正常replanning_review暂停/全量标准主题/取件GET后备/完整源与文档HEAD/有限小修/不强制重复manual/未批准措辞，do17764正常0；最后不存在的GET /intake.standard与初次原版入口歧义、受限格式修复范围再退回，do99478正常0。仅两文档docs/deepseek-task424-reviewed-ui-remaining-20261208.md、docs/reviewed-ui424-remaining-plan-20261208.md，没有新执行器或模型/UI脚本、没有读秘密/真实原文。当前无运行中的DS进程。
 
-拟新独立批复用419现有r6与两有效访谈/六例七轮，0新Task/重复访谈/新模型槽/累计费用上界/Dify；拟**明确改授419未派发9槽及原.300累计包内未用估算**。剩余正常序列原版plan1+原第三message1+改版plan1，正常3/最多9HTTP（两plan各最多4现有受限格式修复，message1），每次6000输出/120秒、settings3/10/1不变。Task.300含旧settled.011527764，算术余.288472236，非供应商账单硬限，不自动释放退款。新批60分钟从新直接批准后首次预检起算，不从旧Task创建、不清旧账本或状态。Root正常UI逐项代理复核actor=agent_delegated并写真实委托/证据note（非人类签收），全8答案仍完整，不以note代答。状态/源/价格/预算/保护需新预检；旧29/Provider/Environment/settings/密文与965保持，唯一现有Task允许本批正常修订/预算/静态成果。
+Root完整文档和最终精确差异、实际IntakePanel/manual/NodeModelPanel/保留候选/main规划/planning修复/下载源码路径核过。S/check-reviewed-ui424-docs.py一次实际通过：第三固定消息逐字同418、Decimal .300-.011527764=.288472236与4+1+4=9、文档链接和直接源码存在、无产品/测试变更、30Task/12根965及预算密文保持、419仍停止，0新产品模型/Dify。私有D/work/reviewed-ui424-root-2ef8a8f75a2a44ec8a23034e5382f0af/root-review.json/protection.json/deployed-ui-readonly.json保留。方案源293c297d6deb91d08b719e212e8aba10b283f9fa存在，Git规范LF plan SHA69c99e0d58d15c51ad00a0b85b77abd4909a1e4cdd805fbe71d6293e4718dc2c，424 done。另Root在实际iab页面刷新至0.419，现有r6打开manual默认本地/切代理有note/空依据保存disabled，撤销草稿后全部30Task/12根965保持；没有保存manual或重发产品请求。
 
-**当前仅方案，没有424执行批准**；最新用户持续推进不能记成跨已消费批自动借槽。准备具体可审查结果后才统一请求一次新明确改授；不得部署423后擅自续419或另加澄清/建议/模型调用。Root不因真实批局部停止而停下可行动的开发/方案，但也不为耗额度造微任务。完成424文档且源提交存在才done，执行项另列need-user；保持真实历史。
+拟新独立批复用419现有r6与两有效访谈/六例七轮，0新Task/重复访谈/新模型槽/累计费用上界/Dify；拟**明确改授419未派发9槽及原.300累计包内未用估算**。剩余正常序列原版plan1+原第三message1+改版plan1，正常3/最多9HTTP（两plan各最多4现有受限格式修复，message1），每次6000输出/120秒、settings3/10/1不变。Task.300含旧settled.011527764，算术余.288472236，非供应商账单硬限，不自动释放退款。新批60分钟从新直接批准后首次预检起算，不从旧Task创建、不清旧账本或状态。Root正常UI逐项代理复核actor=agent_delegated并写真实委托/证据note（非人类签收），answers覆盖当前standard全量主题（当前13，执行时实际重读），不以note代答。状态/源/价格/预算/保护需新预检；旧29/Provider/Environment/settings/密文与965保持，唯一现有Task允许本批正常修订/预算/静态成果。
+
+**当前仅已审方案，没有425执行批准**；最新用户持续推进不能记成跨已消费批自动借槽。准备具体可审查结果后才统一请求一次新明确改授；不得部署423后擅自续419或另加澄清/建议/模型调用。Root不因真实批局部停止而停下可行动的开发/方案，但也不为耗额度造微任务。424已按实际检查和源存在关闭，425明确改授need-user。先自主推方案和更新日志/README/整份交接，再将已审具体范围统一询问一次，不让用户逐项登录/提交；等待期间不重放419、不扩大费用，不声称额度耗尽或全项目完成。
 
 ## 4. 既有证据与真实剩余边界
 

@@ -1,5 +1,7 @@
 # Sierra
 
+[424剩余主线方案](docs/reviewed-ui424-remaining-plan-20261208.md)已由DeepSeek完成、Root集中返工验收并提交293c297：复用现有两次有效访谈，接续原版规划→单句改版→改版规划与双静态包。下一425需一次明确改授旧批未派发9槽；不新增Task或累计费用上界，当前未真实执行。
+
 [419真实页面结果](docs/normal-user419-live-result-20261208.md)：两次访谈结构/来源通过，估算settled0.011527764 USD/0unknown，随后因正常表单缺代理复核身份控件停止，未规划/构建/Dify。[423功能修复](docs/intake-actor-ui423.md)由DeepSeek实现，旧组件反例、新组件8场景/4假POST、旧后端8项及构建通过，0.419.0-3d94eb7200243c039fb1/298文件/PID9688已保护部署，30任务/12根965及预算密文资产前后保持；不把代理复核冒充人类签收。
 
 [421任务切换核查](docs/task-navigation421-review-20261208.md)与[422浏览器实际取件](docs/browser-delivery422-result-20261208.md)已验收；原[420工具失败](docs/browser-delivery420-review-20261208.md)历史保留。[剩余验收](docs/remaining-acceptance-20261129.md)仍有真实条件缺证，任务按进度连续派DeepSeek实施、Root验收，局部批停止后继续可行动的实质修复。
