@@ -1,8 +1,8 @@
 # Sierra
 
-[421任务切换核查](docs/task-navigation421-review-20261208.md)已通过单一合成延迟场景，37断言、无产品改动；下一项[422既有成果浏览器取件](docs/deepseek-task422-browser-file-closeout-20261208.md)按队列接续。419真实模型新范围仍未批准。
+[421任务切换核查](docs/task-navigation421-review-20261208.md)37断言通过；[422浏览器实际取件](docs/browser-delivery422-result-20261208.md)已由普通按钮取得r15 ZIP和报告，文件/清单/旧398 DSL经Root核对，一般取件缺口已关闭。原[420工具失败](docs/browser-delivery420-review-20261208.md)历史保留，未恢复原内置会话；两项均由DeepSeek实现，Root验收，无产品改动或真实模型/Dify请求。
 
-[420浏览器取件观察](docs/browser-delivery420-review-20261208.md)：正常已有r15下载入口可用，自动化工具未返回文件路径，尚未完成浏览器文件验收；旧398/403结果保持。用户要求按队列连续推进，419新范围仍未批准。
+当前队列无可行动pending/doing；剩余[真实验收与外部条件](docs/remaining-acceptance-20261129.md)不等于已通过，419新范围仍未批准。按用户委托，有新可行动任务后继续自动派DeepSeek、逐项验收。
 
 [下一独立完整体验方案418](docs/normal-user418-model-plan-20261208.md)已由DeepSeek拟写、Root具体返工并验清范围，待一次新批准：新Task1、最多11模型HTTP、估算0.300 USD、0Dify；纯文档当前没有真实新增，不借旧413余槽。
 
