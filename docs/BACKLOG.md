@@ -779,4 +779,6 @@
 
 | 425 | 现有访谈的正常页面两版静态交付剩余批 | 按424已审方案拟明确改授419未派发9槽与原.300累计包内未用估算，复用r6/两有效访谈/六例七轮，正常3最多9HTTP，各6000输出/120秒、新批60分钟；0新Task/累计模型费用上界/Dify。代理全项复核、两规划/第三消息/双ZIP，旧419停止与全部历史保持。 | codex正常UI验收 / deepseek必要开发 | blocked | 正常13项代理复核/需求确认r7成功，原版plan唯一1HTTP/1invalid attempt，因同变量多个writer返回needs_decision，批已stopped，未保存plan/构建/ZIP/Dify。新增settled.014007，Task累计3HTTP/.025534764，unknown0；30Task/旧29/12根965/预算密文保持，余8槽不退借或续跑。具体上下文授权与实际结果docs/normal-user425-live-result-20261208.md。自动继续426本机错误定位。 |
 
-| 426 | 会话状态多writer诊断的变量节点与字段定位 | 425实际错误经Root独立对照FR-26与workflow_plan.py635—651：拒绝规则正确但缺变量/冲突节点/items位置。DS仅补确切定位、保持单writer与输入原文不变；新增合成定位回归及直接旧writer检查，0真实产品模型Dify/生产写入，不重试425。 | deepseek实施 / codex验收 | doing | 首宽调查无输出exit1可能超时且无额度失败证据；Root缩小到已确认源缺口，S/state-writer426-do.md已派同网关新CLI会话，不加预算/超时/换号；仅workflow_plan该段/Main版本0.420/新测试报告，待交付验收。 |
+| 426 | 会话状态多writer诊断的变量节点与字段定位 | 425实际错误经Root独立对照FR-26与workflow_plan.py635—651：拒绝规则正确但缺变量/冲突节点/items位置。DS仅补确切定位、保持单writer与输入原文不变；新增合成定位回归及直接旧writer检查，0真实产品模型Dify/生产写入，不重试425。 | deepseek实施 / codex验收 | done | 已验源09d030ec8872c3a5eb05dcdae14eeedbe17e396f存在，DS会话6aa8e515-1e92-421b-badc-ef3c406b8271/do96831正常0，Root完整差异/新4+旧3定向7过（pytest1.14/进程1.717s）/其它函数AST及30Task12根965保护过。0.420.0-8f52e785059c3f1c3f33/298/PID26196已原stop/start保护部署，预算密文资产保持，0新产品请求；详docs/state-writer-diagnostics426.md。 |
+
+| 427 | 正常保留候选到主动采纳及草稿保护的有界核实 | 接续既定18—20/28，仅4必要源码核422后原Task刷新/候选绑定/主动载入/保存/重确认及晚到读取不串草稿；DS只读，有实际缺陷才限定修复，不重复415/421或造测试，0真实产品调用。 | deepseek只读调查 / codex验收 | doing | S/candidate427-find.md已发同网关会话6aa8e515-1e92-421b-badc-ef3c406b8271；426已交付后自动接续，等待真实调查结论与Root窄核。 |
