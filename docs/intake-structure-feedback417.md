@@ -28,6 +28,6 @@
 
 - 新增测试断言：无效结构返回固定中文定位且不回显任意键/正文；原需求、正式 review、修订、确认状态与旧预算条目保持；新增失败 attempt 与 settled 费用留痕；无第二次模型请求；仍不能确认。正例断言 review 正常保存且 `intake_required` 保持。
 - Worker无shell，实际检查由宿主执行，Root补录：`S/check-intake417.py`最终15 passed（新10+直接旧5），pytest4.76秒/进程5.252秒；回执`work/intake417-9a302b3148374a76bb4a91f57458de20`。Root独立直接来源/准入回归11 passed，pytest3.14秒/进程4.151秒，回执`work/intake417-root-1c7e4992de6d49a8841f06a40397f745`。两组无重复测试文件或案例，均保留一条既有依赖弃用提示，不跑全量。
-- Root核完整差异、validate_review从rows起后半段逐字/其它函数AST不变、main仅版本、合同第一行后逐字不变。原29Task/12根965及预算密文资产保持；没有重放413。源提交后按原脚本保护部署0.418，实际部署证据随后补录。
+- Root核完整差异、validate_review从rows起后半段逐字/其它函数AST不变、main仅版本、合同第一行后逐字不变。原29Task/12根965及预算密文资产保持；没有重放413。已验源3615cfda7fb3e96d28e7c19b0314af803f6d7c78已存在；原stop/start已保护部署0.418.0-4b130437bb962231a6fe/298文件/PID40732，health200/页面/源快照/所属进程及29Task/12根965/预算密文资产前后通过。唯一回执P/work/intake-structure417-deployment/before.json、preflight.json、after.json保留，不覆写。2026-12-08继续后新只读观察work/intake417-close-080a62cf289c45b48b77199ec437f404/result.json再次核health/29任务/965及413仍停止，不重复测试/真实调用。
 - 真实 413 已消费停止，本任务 0 产品模型调用、0 Dify 写入、未读取生产 data/work、原始候选、凭据或私有基线。
 - 仍未证明真实模型遵从新提示；此改动只保证合同说明与失败诊断可理解，不修复供应商侧行为，也不能声称真实质量已修好。

@@ -1,4 +1,4 @@
-# HANDOFF — Sierra（2026-12-07）
+# HANDOFF — Sierra（2026-12-08）
 
 ## 1. 工作入口与用户模式
 
@@ -8,7 +8,7 @@ P=E:\workSpace\dify-agent原项目/生产；D=E:\workSpace\sierra-chatflow-offli
 
 ## 2. 当前运行与交付事实
 
-最近已验证运行0.417.0-5fbaad55b4ac75e4518e/298文件/PID16540；产品源9eb5b7175f556a849f66d09e11ef2be50f3f2ddc。P/.runtime/snapshots/该build/backend，manifest SHA6f3eabc2139825e0acfc58e7aac8b51879aabb33ae66e9253d876b2af1679f3d，content SHA5fbaad55b4ac75e4518ebdb1119072ee6cef5f336d8e8cf1d495b2475744522e。412已核所属SC-202405292011/Administrator、P/.venv解释器/完整app-dir、298源与快照/health200/网页字节及原28Task/12根965/预算密文资产一致后部署。P/work/source-evidence412-deployment/before.json/preflight.json/after.json均不可覆写。本轮413预检已再次实际核当前健康/快照/298源/PID及价格和旧保护通过；暂未改应用源码或新部署。
+当前运行0.418.0-4b130437bb962231a6fe/298文件/PID40732，产品源3615cfda7fb3e96d28e7c19b0314af803f6d7c78。417已实际核原PID16540管理员SC-202405292011/Administrator、P/.venv解释器和完整0.417快照app-dir后，原stop/start切换；S/audit-intake417-deployment.py capture/verify各唯一成功。P/work/intake-structure417-deployment/before.json/preflight.json/after.json核health200/页面/298源与快照/所属新PID及原29Task/12根965/所有预算密文资产前后完全保持，不覆写。12/08新只读观察D/work/intake417-close-080a62cf289c45b48b77199ec437f404/result.json再次确认当前build/健康/29Task/965保护及413仍停止。0.417/PID16540已原stop停止；412旧28任务部署基线仅历史，不能用于要求当前data根相等。
 
 398已审售后双版平台限定闭环已有：各6/6、14Service/14唯一原生轨迹/双ZIP，订单明确模拟。主Task1154f0c0-5e01-4492-b5c7-97bfbbbc2a61/r15/manual/run_completed，18/18启动/45分钟/报价None已满，不第19或重置。原版App0f3958c8-2107-4a0c-aa0f-ff7f6f9a0c19/r11，修改版e44031f6-99bb-46c8-8cf7-32f52fb4187f/r15。P/work/reviewed-order397/live-output/original.zip SHA8717ccdc62de2b1b9ee2375d3144c6639b1755d185a90c6f5d3876edf01b0daf；modified.zip SHA32cd022be8e0cf75dcd3490e7b99e38d1d55a81552a6c46927abfa7cf9c167d9。P/work/reviewed-run398-seal-after-review.json SHAaa71067432056b4750e7c2a7eb460fe6854b945bae7ccac598fc675992e94f27，旧944+21=965逐文件保护。旧人工纠正合法留痕，不强加模型零错误一次原样。
 
@@ -20,11 +20,11 @@ P=E:\workSpace\dify-agent原项目/生产；D=E:\workSpace\sierra-chatflow-offli
 
 413实际完整候选顶层message/requirements_patch/intake_review；review为schema_version整数1/checks13/questions2，加questions_note额外键。strict validate_review精确三键故拒，不能过滤额外键或人工恢复绕过失败；其余语义/证据尚未过，因为顶层校验先停。原文只留Task/interview_attempts与D/work/normal-user413-live私有快照，不外发DS或入Git。结构SHA ef2b69f726fe7b4b1738677f52a672db487b5473495bd654aa6a8f5e5e73fdb8。结果docs/normal-user413-live-result-20261207.md；S/normal-user413-stopped-receipt.json与live-state stopped已封；guard-normal-user413-live.py后续会拒已停状态，不得重放。当前965仍原封，无新封索引承诺。
 
-**当前417 doing，源待提交**：DS find29666/do98933正常0，会话b21ea2a0-d799-4cd5-aa96-611a9f3bebdb。Root给S/intake417-do.md精确范围，DS只改intake.model_review_outline两静态字段/validate_review顶层固定诊断（非对象/缺键/额外/严格整数1）、docs/intake-model-contract首段、main版本0.418.0，新测试与报告；未改后半rows/来源/主题/追问校验或自动过滤/重试。旧提示已有“不增加其它字段”，问题是错误分类，不保证模型遵从。报告docs/intake-structure-feedback417.md。
+**417已done，源3615cfda7fb3e96d28e7c19b0314af803f6d7c78存在且已部署**：DS find29666/do98933正常0，会话b21ea2a0-d799-4cd5-aa96-611a9f3bebdb。Root给S/intake417-do.md精确范围，DS只改intake.model_review_outline两静态字段/validate_review顶层固定诊断（非对象/缺键/额外/严格整数1）、docs/intake-model-contract首段、main版本0.418.0，新测试与报告；未改后半rows/来源/主题/追问校验或自动过滤/重试。旧提示已有“不增加其它字段”，问题是错误分类，不保证模型遵从。报告docs/intake-structure-feedback417.md。
 
 最终宿主D/work/intake417-9a302b3148374a76bb4a91f57458de20实际15过（新10+直接旧5，pytest4.76s/进程5.252s）；Root独立D/work/intake417-root-1c7e4992de6d49a8841f06a40397f745实际11过（pytest3.14s/进程4.151s），无重复，不跑全量，保留旧依赖弃用提示。Root完整差异/校验尾部逐字和其余函数AST不变/main仅版本/合同首行外不变/29Task12根965保护过。应用和新测试由DS实现，Root未代写。
 
-**下一步**：提交实际已验源与日志（417仍doing直到源存在），P当前干净d208766，可从D本机fetch/ff-only同步已验源后部署，不需先push两次。P/work/intake-structure417-deployment/before.json/preflight.json已唯一捕获当前29Task/12根965（不是412旧28根）和0.417快照/PID16540，不能覆盖。先再核管理员所属PID/解释器/完整app-dir，原stop.ps1/start.ps1切到0.418，S/audit-intake417-deployment.py verify核health/页面/298源快照/所属PID以及before全部保护保持。通过后补实际build/PID到报告/日志/README/整份交接，源存在才关417、第二提交，统一push原GitHub并P干净ff-only同步。禁止重放413/任何旧批；如需新真实体验，先新具体方案和授权。
+**下一步**：完成本次关单日志提交并统一push原GitHub，核完整remotehash、P干净ff-only同步。普通真实体验仍未通过；下一独立批需先有可审查的新方案及直接范围批准，不借413余9槽/新.300、不重放失败阶段。当前“继续”只授权本地开发收尾，不能扩大旧具体产品次数/费用。若起草下一方案可让DS基于当前0.418/29Task/79模型/3.955473652预算账本给新完整范围，Root验计划，不派真实请求。
 
 三大离线包证据保留：414源191949cd582e1ac920eddb2ec596db3c6e426246/最终6项（新2+旧补强4、13.86s），Root6行为输入及图仅指定句变化，初版5过仍因业务夹具错退回返工；415源7eeebeebe0b23b462eb9f32123788b10ba980cd5/最终8项（新2+旧6、7.22s），Root收紧固定E1旧App在E3无基线422，legacy下游/目标草稿can_apply=false边界保留；416源a00ccdef9b8862fd7b89d87ff30b7a487b4b9139/最终1条连续测试含两组合（3.42s/4.009s进程），材料进入正常模型替身→原ZIP→删旧源/旧token拒绝→新材料/422候选主动采纳manual→新ZIP。三个Root独立保护均过原28Task/12根965，均无应用源码改动或真实模型/Dify。详细会话/路径在各任务报告，不重复旧整批。
 
@@ -40,4 +40,4 @@ P=E:\workSpace\dify-agent原项目/生产；D=E:\workSpace\sierra-chatflow-offli
 
 ## 6. Git与部署纪律
 
-原GitHub xiaosongxiaosong1111/dify-agent/main；最新已推并P同步d208766750f39816a7b9dc4dda5cbc469a466693；本轮413结果/417任务及交接尚未提交，真实HEAD以Git为准。每次push前根CHANGELOG/适用README/状态和整份交接；只stage必要显式文件，排除work/data/私有派单/原文/秘密，不add-A/reset/clean/force。实际检查过且源提交存在才done，关单提交后继续下一pending；自主push核完整remotehash，P干净才fetch/ff-only。测试文档无须部署；应用需部署时重新核所属PID/解释器/完整快照和源，用原stop/start，不按端口任意杀进程。P/.venv Python/UTF8/无bytecode，Git safe.directory逐命令；E写/SQLite WAL/网络/CIM必要escalation，本轮无自动审批拒绝。实际额度不足立即停并尽可能整份更新交接，不重试或谎报。
+原GitHub xiaosongxiaosong1111/dify-agent/main；最新已推并P同步d208766750f39816a7b9dc4dda5cbc469a466693；417源3615cfda7fb3e96d28e7c19b0314af803f6d7c78已提交且P同步/部署；当前关单日志待提交推送，真实HEAD以Git为准。每次push前根CHANGELOG/适用README/状态和整份交接；只stage必要显式文件，排除work/data/私有派单/原文/秘密，不add-A/reset/clean/force。实际检查过且源提交存在才done，关单提交后继续下一pending；自主push核完整remotehash，P干净才fetch/ff-only。测试文档无须部署；应用需部署时重新核所属PID/解释器/完整快照和源，用原stop/start，不按端口任意杀进程。P/.venv Python/UTF8/无bytecode，Git safe.directory逐命令；E写/SQLite WAL/网络/CIM必要escalation，本轮无自动审批拒绝。实际额度不足立即停并尽可能整份更新交接，不重试或谎报。

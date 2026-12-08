@@ -1,6 +1,6 @@
 # Sierra
 
-[413真实页面结果](docs/normal-user413-live-result-20261207.md)：新任务两次访谈后因review额外字段严格拒绝而停止，估算settled0.010426992 USD、0unknown/Dify，没有计划或双ZIP。[417合同反馈修复](docs/intake-structure-feedback417.md)已由DeepSeek实施，宿主15+Root独立11定向过，严格校验保持，0.418待保护部署；不重放已停止批。
+[413真实页面结果](docs/normal-user413-live-result-20261207.md)：新任务两次访谈后因review额外字段严格拒绝而停止，估算settled0.010426992 USD、0unknown/Dify，没有计划或双ZIP。[417合同反馈修复](docs/intake-structure-feedback417.md)已由DeepSeek实施，宿主15+Root独立11定向过，严格校验保持，0.418已保护部署；不重放已停止批。
 
 详细派单MD：[B改动保留与迁移](docs/deepseek-task415-preservation-migration-20261207.md)已由DeepSeek实施、Root整包验收；[C资料到规划配置](docs/deepseek-task416-material-planning-20261207.md)已由DeepSeek完成两组合并经Root验收，见[实际报告](docs/deepseek-task416-phase2-report.md)。Root负责验收，应用实现与自查交DeepSeek。
 
@@ -14,7 +14,7 @@
 
 [0.414核心测试与分层报告](docs/release-acceptance-report-20261129.md)：当时三文件52/52通过，含32项新测/已有/待验覆盖表；全项目正式业务验收未全部闭合。
 
-当前版本 **0.417.0** 已部署；提供安全来源错误定位及人工复核指引，55项定向过；此前0.416状态专项漏识别修复90项证据保留。旧数据及965封存保持。售后 Chatflow 两版各6/6、14轮Service及原生轨迹、双ZIP已真实通过，订单明确为模拟；原模型与人工纠正历史均保留。[实际结果](docs/reviewed-run398-live-result-20261129.md)。
+当前版本 **0.418.0** 已部署；严格访谈结构反馈15+11项定向过，29任务与965封存保持；0.417安全来源定位及人工复核指引55项历史证据保留；此前0.416状态专项漏识别修复90项证据保留。旧数据及965封存保持。售后 Chatflow 两版各6/6、14轮Service及原生轨迹、双ZIP已真实通过，订单明确为模拟；原模型与人工纠正历史均保留。[实际结果](docs/reviewed-run398-live-result-20261129.md)。
 
 [前15项逐项对账](docs/first15-delivery-review-20261129.md)：01—15对应339—353，限定开发/复核与定向验收15项已完成（10项修复部署、5项既有实现复核）；真实语义与完整用户体验按行列明，不当最终业务签收。
 

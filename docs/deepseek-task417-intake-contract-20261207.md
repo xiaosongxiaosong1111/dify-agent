@@ -22,4 +22,4 @@
 
 ## 执行记录（2026-12-07）
 
-阶段二已按Root核准的唯一写范围实施，报告见 [intake-structure-feedback417.md](intake-structure-feedback417.md)。Worker无shell，宿主实际15项/Root独立11项均通过，完整源差异与29Task/12根965保护已验，详报告；源提交存在后才关闭队列。
+阶段二已按Root核准的唯一写范围实施，报告见 [intake-structure-feedback417.md](intake-structure-feedback417.md)。Worker无shell，宿主实际15项/Root独立11项均通过，完整源差异与29Task/12根965保护已验，详报告；源3615cfda7fb3e96d28e7c19b0314af803f6d7c78存在且0.418保护部署验证通过，417队列已关闭。
