@@ -643,10 +643,13 @@ def validate_plan(task: dict, plan: dict, *, _scope_types=None, _scope_file_item
     state_writers={}
     for current_id,current in by_id.items():
         if current['type']!='assigner':continue
-        for row in current['config'].get('items',[]) if isinstance(current['config'].get('items'),list) else []:
+        items=current['config'].get('items',[]) if isinstance(current['config'].get('items'),list) else []
+        for row_index,row in enumerate(items):
             target=row.get('variable_selector') if isinstance(row,dict) else None
             if isinstance(target,list) and len(target)==2 and target[0]=='conversation' and isinstance(target[1],str):
-                if target[1] in state_writers and state_writers[target[1]]!=current_id:errors.append('首批同一状态在一次图执行中只允许一个根赋值节点，不猜多个写入节点的顺序或分支合并。')
+                if target[1] in state_writers and state_writers[target[1]]!=current_id:
+                    prior_id=state_writers[target[1]]
+                    errors.append(f'首批同一状态在一次图执行中只允许一个根赋值节点，不猜多个写入节点的顺序或分支合并。冲突变量 conversation.{target[1]}：根节点 {prior_id} 与 {current_id} 同时写入；当前节点 {current_id} 的 items[{row_index}].variable_selector 指向该变量，请只保留一个根写入节点。')
                 state_writers[target[1]]=current_id
     from .extraction_safety import reachable as success_reachable
     failed_success_paths={}
