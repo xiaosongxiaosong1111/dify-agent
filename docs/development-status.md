@@ -1,6 +1,6 @@
 # 当前工程状态（2026-12-09）
 
-[429实际结果](normal-user429-live-result-20261209.md)：已按具体上下文继续指令执行，正常原版规划及唯一writer技术说明后的规划共2HTTP，后者仍needs_decision，批已停止。新增settled估算0.008286972，Task现r8/5settled/累计0.033821736/unknown0/reserved0，30Task12根965及其它预算密文保持，0正式图/双ZIP/Dify。余6槽与旧费用保留不借退。自动进入430已有编译能力的完整组合示例与真实隔离API验证，不重放429；[430](branch-state-guidance430.md)由DeepSeek实施与集中返工后Root最终17项定向过（pytest2.57秒），源已验待本次提交/部署；不是实际模型或业务通过。
+[429实际结果](normal-user429-live-result-20261209.md)：已按具体上下文继续指令执行，正常原版规划及唯一writer技术说明后的规划共2HTTP，后者仍needs_decision，批已停止。新增settled估算0.008286972，Task现r8/5settled/累计0.033821736/unknown0/reserved0，30Task12根965及其它预算密文保持，0正式图/双ZIP/Dify。余6槽与旧费用保留不借退。自动进入430已有编译能力的完整组合示例与真实隔离API验证，不重放429；[430](branch-state-guidance430.md)由DeepSeek实施与集中返工后Root最终17项定向过（pytest2.57秒），源54d2d3b已推并保护部署0.421.0-6e0cc72fdae93c11f7dd/298/PID47132，完整源/快照/进程归属和30Task/r8五settled/965及预算密文保持；不是实际模型或业务通过。下一[431方案](normal-user431-after-guidance-plan-20261209.md)仅拟改授429未派发6槽及原预算，待一次明确批准，当前未执行。
 
 [425实际结果](normal-user425-live-result-20261208.md)：按用户紧接具体范围的继续指令执行，13项代理复核/需求确认r7成功；原版plan1HTTP因多个writer拒绝后stopped，新增settled估算0.014007/累计0.025534764，0Dify/双ZIP。自动进入[426错误定位修复](state-writer-diagnostics426.md)，新4+旧3定向过，0.420.0-8f52e785059c3f1c3f33/298/PID26196已保护部署，原30Task/12根965及预算密文保持。424方案留历史，不重放425余8槽。
 
