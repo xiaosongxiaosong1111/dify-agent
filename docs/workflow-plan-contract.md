@@ -27,6 +27,33 @@ The root conversation-state single-writer limit is PER VARIABLE across the graph
 
 A question-classifier need not be the first root node after start. When confirmed requirements explicitly give a deterministic pre-route priority, supported root code/if-else/assigner nodes may precede classification under the existing graph and state rules. Classification applies only on paths that reach it. A general classify-first description conflicting with a specific bypass still needs clear precedence; do not silently invent it or treat compiler support as a business decision. These clarifications do not relax single-writer validation or grant execution/resource approval.
 
+## Complete Chatflow branch-state merge example
+
+When the confirmed business already states a per-conversation boolean transition, a new graph may implement it unambiguously through these intermediate nodes without asking for the same business approval again; choosing a legal construction is implementation work, not a new business decision. Only state changes already made explicit by the business may be written; technical errors must not be silently written as state values or turned into business answers. This synthetic example is not a fixed after-sales template and does not default-replace an existing graph. `existing_plan_context` remains the full preservation baseline and a text-only edit must not rebuild a saved graph to follow this example; `query == "wait"` and the literals below are structure only.
+
+~~~json
+{"schema_version":1,
+ "conversation_variables":[{"name":"waiting","var_type":"boolean","initial_value":false,"description":"本会话是否处于等待","persistence_policy":"per_conversation","unwritten_policy":"retain_current"}],
+ "nodes":[
+  {"id":"start","type":"start","config":{"variables":[]}},
+  {"id":"choose","type":"if-else","config":{"cases":[{"case_id":"wait","logical_operator":"and","conditions":[{"variable_selector":["sys","query"],"comparison_operator":"is","value":"wait","varType":"string"}]}]}},
+  {"id":"mark_true","type":"code","config":{"code_language":"python3","code":"def main():\n    return {\"waiting\": True}\n","variables":[],"outputs":{"waiting":{"type":"boolean"}}}},
+  {"id":"mark_false","type":"code","config":{"code_language":"python3","code":"def main():\n    return {\"waiting\": False}\n","variables":[],"outputs":{"waiting":{"type":"boolean"}}}},
+  {"id":"merge","type":"variable-aggregator","config":{"variables":[["mark_true","waiting"],["mark_false","waiting"]],"output_type":"boolean","selection_mode":"first_available"}},
+  {"id":"remember","type":"assigner","config":{"items":[{"variable_selector":["conversation","waiting"],"input_type":"variable","operation":"over-write","value":["merge","output"]}]}},
+  {"id":"answer","type":"answer","config":{"answer":"已记录本会话等待状态。"}}
+ ],
+ "edges":[
+  {"source":"start","target":"choose"},
+  {"source":"choose","target":"mark_true","source_handle":"wait"},
+  {"source":"choose","target":"mark_false","source_handle":"false"},
+  {"source":"mark_true","target":"merge"},
+  {"source":"mark_false","target":"merge"},
+  {"source":"merge","target":"remember"},
+  {"source":"remember","target":"answer"}
+ ]}
+~~~
+
 Since 0.65 root and since 0.75 single-level iteration/loop body list-operator processes only declared scalar arrays (array[string]/array[number]/array[boolean]). config contains explicit input_type (Sierra metadata, not native data), variable:[upstreamID,arrayField], filter_by:{enabled:boolean,conditions:[{key:"",comparison_operator,value}]}, order_by:{enabled:boolean,key:"",value:"asc"|"desc"}, extract_by:{enabled:boolean,serial:"1"}, limit:{enabled:boolean,size:0..10000}. All fields required; disabled limit.size=-1 native sentinel is also supported, never enable it. Conditions sequentially AND; supported string ops contains/not contains/start with/end with/is/is not/empty/not empty with literal string values (empty/not empty require ""); number ops =/≠/</>/≥/≤ with finite literal number strings; boolean is/is not with actual bool. No dynamic macros, string in/not in ambiguity, object/file arrays or nested containers. Native order is filter→extract by filtered 1-based position→sort→limit; nth extraction is before sorting, out-of-range on a nonempty array fails, empty input returns empty. Only result array selectors are supported; nullable first_record/last_record are not allowed. Type must match actual upstream declaration, unknown types are not guessed. Actual manual DSL settings/layout are retained, deriving type virtually from explicit declarations; never rebuild whole DSL. See list-operator.md.
 
 Since 0.62 root and since 0.76 single-level explicit iteration/loop DAG parameter-extractor uses explicit query:[upstreamID,stringField], reasoning_mode:"prompt", parameters:[{name,type,description,required,options?}], literal optional instruction and complete optional model. Names are unique 1—64 char Latin identifiers without double-underscore prefix. Types: string/number/boolean and array[string]/array[number]/array[boolean]; required is an explicit boolean, options only for string and unique bounded literal choices. Do not invent default values, dynamic templates, object schemas, file/vision or function-call capability. It inherits the task model; root Chatflow nodes may inherit configured memory, while container nodes never read Chatflow history. Native outputs include parameters plus __is_success:number (1 or 0), __reason (nullable, not reliably string on success), __usage:object. Native node may be SUCCEEDED with __is_success=0 and defaults. Require failure_policy={behavior:"explicit_success_branch",guard_node_id:"CHECK_ID",success_case_id:"OK_CASE"}; extractor has exactly one source edge directly to this IF, whose only case uses AND and exactly one condition {variable_selector:["EXTRACT_ID","__is_success"],varType:"number",comparison_operator:"=",value:"1"}. IF has explicit success/false edges. Business parameter references must be on paths dominated by the success target, not on failure/common paths; merge success/failure response values explicitly. Additional nonempty/format/semantic checks go in the success path. Model extraction success does not prove business truth. Since 0.63 literal root native extractor edits are preserved under the same actual gate/model/standard memory checks, never patched or regenerated silently. Container extraction requires an explicit DAG and does not read Chatflow history; nested extraction is not adapted; explain unsupported conditions, never remove the failure gate to make validation pass.

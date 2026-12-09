@@ -1,6 +1,6 @@
 # Sierra
 
-[428固定总量剩余方案](docs/bounded-remaining428-plan-20261208.md)已由DeepSeek整包完成、Root集中验收并提交c4aee327；拟复用现有访谈和8个未派发槽，完成两版规划/交付，限一次已知用量writer技术纠正。下一429需对此改授与失败处理例外一次明确批准；总次数/费用上界不增加，当前未执行。[427候选入口复核](docs/candidate427-review-20261208.md)未确认新页面阻断。
+[429真实结果](docs/normal-user429-live-result-20261209.md)：正常规划及唯一技术纠正共2次HTTP后仍needs_decision，已停止，未交付两版包。新增估算0.008286972 USD，Task累计0.033821736/unknown0，余6槽与旧费用保持；不重放。[430规划示例](docs/branch-state-guidance430.md)已由DeepSeek实施、Root验收17项定向检查，编译器规则不变；0.421源待本次提交/部署，真实模型遵从尚未通过。
 
 [425实际结果](docs/normal-user425-live-result-20261208.md)：现有任务13项代理复核与需求确认成功，原版规划因同变量多个writer停止；新增1HTTP/估算settled0.014007，累计0.025534764，未交付双包/Dify。[426定位修复](docs/state-writer-diagnostics426.md)已由DeepSeek实现，7项定向通过，0.420.0-8f52e785059c3f1c3f33/298文件/PID26196已保护部署，30Task/12根965和预算密文资产保持；保留原规则与失败，不重试旧批。
 

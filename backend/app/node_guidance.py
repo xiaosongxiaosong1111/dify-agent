@@ -57,6 +57,7 @@ RULES = {
         '每项完整给variable_selector:[conversation,状态名]、input_type、operation及value；variable来源使用value:[节点ID,变量名]，不是value_selector或模板宏字符串。',
         'over-write来源必须与目标标量类型一致且路径可用；每个变量全图唯一writer，同一assigner项列表不能读取正在写入的状态，不允许隐式并行竞争。',
         '不同变量可由各自唯一writer串行更新；这不授权同一变量多写、全局跨会话状态或未明确的业务转移算法。',
+        'boolean会话状态可把互斥分支的boolean code输出经first_available变量聚合，再由同一个根assigner写入；false是有效候选、不跳过；不新增未明确的状态或业务规则。',
     ],
 }
 LIMITS = {
