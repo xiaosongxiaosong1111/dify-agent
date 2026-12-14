@@ -7,6 +7,7 @@ import re
 from fastapi import HTTPException
 from .dsl import TARGET_DIFY_VERSION, DSL_VERSION
 from .question_classifier import FALLBACK_NOTE as CLASSIFIER_FALLBACK_NOTE
+from .after_sales_starter import COLLECT_CODE
 
 
 KINDS = ('knowledge-retrieval', 'if-else', 'code', 'llm', 'start', 'parameter-extractor', 'question-classifier', 'assigner')
@@ -18,6 +19,7 @@ RULES = {
         'dataset_source=task 继承当前配置；node 必须提供明确非空的 dataset_ids，空选择不回退。示例库ID仅为占位。',
         '分数阈值与重排须明确选择；开启重排需要独立供应商和型号，不继承回答模型。检索无命中与检索失败分别处理。',
         '回答LLM须用context_variable_selector绑定检索result，并在system_prompt或user_prompt中精确引用{{#context#}}；只有绑定不会把资料自动插入提示。',
+        '仅当需求明确要求区分“检索为空”与“有片段但证据不足”时采用分流示例：检索后先用代码校验result确为列表（非列表抛错，不当无命中），再按布尔结果分支；无命中以固定模板直接结束、绝不经回答LLM，非空才进入绑定原检索result的LLM。示例中无命中固定话术与LLM证据不足话术为同一句合成无答案文字，两处措辞均以用户确认为准、可分别修改；旁路模板不得读取检索result，技术失败不得套用无命中固定回复。',
     ],
     'if-else': [
         '每个case须有独立case_id、逻辑关系和类型正确的条件，并连接每个case及false出口。',
@@ -81,6 +83,7 @@ ALIASES = {
     'assigner':('会话状态','每会话','标记','持久状态','assigner','会话赋值'),
 }
 NOTE = '当前已整理的专项规则；暂无条目不表示节点不受支持，根层示例不代表容器任意组合。示例是合成Workflow Plan，不是原生DSL或可直接导入的业务方案；占位资源必须由用户选择，不能自动采纳。'
+RETRIEVAL_NO_HIT_TEXT = '当前资料不足以回答该问题，请补充更具体的信息。'
 
 
 def _example(kind, mode):
@@ -143,18 +146,29 @@ def _example(kind, mode):
         nodes = [start,route,yes,no,terminal('done_yes','yes','output'),terminal('done_no','no','output')]
         edges = [{'source':'start','target':'route'}, {'source':'route','source_handle':'match','target':'yes'}, {'source':'route','source_handle':'false','target':'no'}, {'source':'yes','target':'done_yes'}, {'source':'no','target':'done_no'}]
     else:
-        llm = {'id':'reply','type':'llm','config':{'system_prompt':'仅依据绑定的检索上下文回答；没有依据时明确说明，不编造。' if kind == 'knowledge-retrieval' else '按已确认规则回答。','user_prompt':token}}
+        llm = {'id':'reply','type':'llm','config':{'system_prompt':('仅依据绑定的检索上下文回答；不得补充或编造未提供的资料。\n有检索片段但证据不足时，仅逐字回复以下引号内的内容（不含引号），不添加其他文字：\n“'+RETRIEVAL_NO_HIT_TEXT+'”' if kind == 'knowledge-retrieval' else '按已确认规则回答。'),'user_prompt':token}}
         if kind == 'code':
             node = {'id':'code','type':'code','config':{'code_language':'python3','code':"def main(query):\n    return {'result': query.strip()}\n",'variables':[{'variable':'query','value_selector':query}],'outputs':{'result':{'type':'string'}}}}
             nodes = [start,node,terminal('done','code','result')]
         elif kind == 'knowledge-retrieval':
             retrieve = {'id':'retrieve','type':kind,'config':{'query_variable_selector':query,'dataset_source':'node','dataset_ids':['EXAMPLE_DATASET_ID'],'top_k':3,'score_threshold':None,'reranking_enable':False}}
+            collect = {'id':'collect','type':'code','config':{'code_language':'python3','code':COLLECT_CODE,
+                'variables':[{'variable':'documents','value_selector':['retrieve','result']}],
+                'outputs':{'has_result':{'type':'boolean'}}}}
+            check = {'id':'check','type':'if-else','config':{'cases':[{'case_id':'has_result','logical_operator':'and','conditions':[{'variable_selector':['collect','has_result'],'varType':'boolean','comparison_operator':'is','value':True}]}]}}
+            no_hit = {'id':'no_hit','type':'template-transform','config':{'template':RETRIEVAL_NO_HIT_TEXT,'variables':[]}}
             llm['config']['context_variable_selector'] = ['retrieve','result']
             llm['config']['system_prompt'] += '\n检索资料：\n{{#context#}}'
-            nodes = [start,retrieve,llm,terminal('done','reply','text')]
+            nodes = [start,retrieve,collect,check,llm,no_hit,terminal('done_hit','reply','text'),terminal('done_miss','no_hit','output')]
+            edges = [{'source':'start','target':'retrieve'},{'source':'retrieve','target':'collect'},
+                {'source':'collect','target':'check'},
+                {'source':'check','source_handle':'has_result','target':'reply'},
+                {'source':'check','source_handle':'false','target':'no_hit'},
+                {'source':'reply','target':'done_hit'},{'source':'no_hit','target':'done_miss'}]
         else:
             nodes = [start,llm,terminal('done','reply','text')]
-        edges = [{'source':a['id'],'target':b['id']} for a,b in zip(nodes,nodes[1:])]
+        if kind != 'knowledge-retrieval':
+            edges = [{'source':a['id'],'target':b['id']} for a,b in zip(nodes,nodes[1:])]
     result = {'schema_version':1,'nodes':nodes,'edges':edges}
     if states is not None:result['conversation_variables'] = states
     return result
