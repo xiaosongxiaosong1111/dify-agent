@@ -1,4 +1,4 @@
-# HANDOFF — Sierra（2026-12-09）
+# HANDOFF — Sierra（2026-12-14）
 
 ## 1. 工作入口与执行模式
 
@@ -8,13 +8,17 @@ P=E:\workSpace\dify-agent（原项目/生产），D=E:\workSpace\sierra-chatflow
 
 ## 2. 当前运行与交付事实
 
-本轮起点P/D/remote main=eab6d53e1307c612c43a85d45dff6af2a3d45cdb。当前实际运行0.421.0-6e0cc72fdae93c11f7dd/298文件/PID47132，产品源54d2d3bb8972841f2a2d9f85fd5ea938fcda3de4已实际推；health200、完整源快照/页面/项目.venv解释器/固定snapshot uvicorn命令和SC-202405292011\Administrator所属已核。426原stop/start保护部署与P/work/state-writer426-deployment历史保持，但其before是r7/3settled，不能再当当前数据完全相等基线。本次430已重新捕获r8/5settled完整基线，P/work/branch-state430-deployment/before/preflight/process-before/after/owner-after实际前后通过，不覆盖回执。30Task/10环境/2provider；12保护根965封存与其它密文/预算资产保持。
+本轮起点原项目与开发克隆 main=34c2f5c5c492716bc4b7ea2b5a529ed77b0ba567。当前实际运行0.421.0-6e0cc72fdae93c11f7dd/298文件/PID47132，产品源54d2d3bb8972841f2a2d9f85fd5ea938fcda3de4已实际推；health200、完整源快照/页面/项目.venv解释器/固定snapshot uvicorn命令和SC-202405292011\Administrator所属已核。426原stop/start保护部署与P/work/state-writer426-deployment历史保持，但其before是r7/3settled，不能再当当前数据完全相等基线。本次430已重新捕获r8/5settled完整基线，P/work/branch-state430-deployment/before/preflight/process-before/after/owner-after实际前后通过，不覆盖回执。30Task/10环境/2provider；12保护根965封存与其它密文/预算资产保持。
 
 398限定主售后平台闭环已过：Task1154f0c0-5e01-4492-b5c7-97bfbbbc2a61/r15/manual/run_completed，18/18启动/45分钟/报价None已满，不第19次/重置。原App0f3958c8-2107-4a0c-aa0f-ff7f6f9a0c19/r11，修改Appe44031f6-99bb-46c8-8cf7-32f52fb4187f/r15，两版6/6、14Service/14唯一原生轨迹/双ZIP；订单明确模拟，保留人工纠正历史。P/work/reviewed-order397/live-output/original.zip SHA8717ccdc62de2b1b9ee2375d3144c6639b1755d185a90c6f5d3876edf01b0daf，modified.zip SHA32cd022be8e0cf75dcd3490e7b99e38d1d55a81552a6c46927abfa7cf9c167d9。封存索引P/work/reviewed-run398-seal-after-review.json SHAaa71067432056b4750e7c2a7eb460fe6854b945bae7ccac598fc675992e94f27。422已用独立Edge正常下载旧成果并核字节/manifest，420工具失效历史未抹去，不重复取件当新任务。
 
 ## 3. 当前工作与下一步
 
-429已实际执行并停止，430本机产品工作已验源54d2d3bb8972841f2a2d9f85fd5ea938fcda3de4存在并实际推/保护部署；BACKLOG430 done。D本次关闭日志/交接和431待批准方案将随关闭提交，最终同步SHA以实际Git为准，保留用户改动，不重置。
+431 已执行并封存停止。用户接续已披露方案回复“都弄完了么，没弄完就一直继续”，仅将此解释绑定 431。实际使用正常页面一次原版规划，运行 70f21586-16d5-40dc-814e-961db3da1066，invalid/needs_decision。两条条件边汇合后，聚合及后续代码仍读原提取字段，失败路可达，校验正确阻止。候选唯一状态写入已符合数量限制，不代表整个状态语义通过。Task ef7fa61b-9769-4b23-86e0-9be840effcdd 仍 r8，无正式图、改版消息、构建、ZIP 或 Dify 动作。实际新增 1 HTTP，估算 0.013688520 USD，累计 6 settled/0.047510256，unknown/reserved 均 0。余 5 槽保留，旧批不重放。见 docs/normal-user431-live-result-20261214.md。私有 guard/authorization/baseline/state/stopped-receipt 和 work/normal-user431-live 报告保留。
+
+431 核对同一冻结文档的 CRLF 摘要 19ee1d4326657019dfd99468c91f8fa6347aa55b3bb3bfd68e7a90519e0f387a 和 Git LF 摘要 5948f150f45dc3dfa6138545b450c66fea7177706a21407791316ebc1e30ae90。之前的 LF 标注有误，实质内容一致。原运行快照与 30Task/12保护根965均核对通过。后续部署若需要新的数据基线，使用当前 r8/六笔结算，不复用五笔历史快照。
+
+DeepSeek 已完成提取成功门的只读核查，会话 cd56237b-e783-4ca1-b6a9-5d7f3d27fce0 正常结束。Root复核实图的两条失败路径，并用公开夹具验证同后继时两种非法引用被拒、合法对照通过。现有参数提取定向18项过，只有既有TestClient弃用提示。本次未确认编译器缺陷，真实节点失败时停止仍属Dify平台验收，产品源仍0.421。普通队列无可执行项，双版交付要先得到满足提取门禁及六例语义的正式原版图。目前没有获准的新批，也没有经过验证的生成改进可支持重复消耗旧槽。剩余5槽在现有最坏用量门禁下不能独立覆盖完整双版，不自动重试或改授。接手优先推进实际候选质量或新的可审查路线，保留旧398平台交付和全部证据。
 
 ### 429实际结果
 
@@ -32,7 +36,7 @@ DeepSeek find28291正常0，会话80f6ba3b-ee37-421e-a8e7-b921bc8f6035；Root独
 
 S/branch-state430-do.md完整实施卡已发同会话do72371：允许docs/workflow-plan-contract.md新增公开合成可编译Chatflow全图、node_guidance既有assigner一句精确说明、main仅version0.421.0、新backend/tests/test_branch_state_guidance430.py及docs/branch-state-guidance430.md。禁止改编译器/API/增加nodekind/业务字段/既有图。正常隔离API捕获实际规划上下文并同值保存/确认/build/DSL结构核实，合成对照负例保持多writer/错类型/兄弟支拒绝，0真实产品模型/Dify。Root不代写这些产品/测试。
 
-do72371及集中返工35520均正常0；Root发现首版API夹具沿用文本转大写业务后退回，DeepSeek改完整一致的八项/13项准入，最终同四文件17项定向通过（pytest2.57秒/宿主3.135秒），main仅版本、编译器无变化、生产30Task12根965与预算密文保持。Root已完整复核产品/新测试/报告；私有work/branch-state430-root/root-review.json记录。已验源54d2d3b实际推送、远程完整SHA核过，P干净fetch/ff-only后原stop/start部署0.421/298/PID47132，新r8/五settled基线和全部30Task12根965/预算密文前后保持；不将示例改进当真实模型遵从通过。验收源提交存在后才能BACKLOG430 done。适用时固定快照/所属PID/执行文件和新r8/5settled基线核对，再原start/stop部署，不按端口杀进程。每次push前更新根CHANGELOG/适用README与status、整份HANDOFF，显式stage排除work/data/供应商原文/秘密；原main非force推送核远程完整SHA，P干净fetch/ff-only，不让用户代提交。430完成后有界核剩余主线，当前有意义下一步是430后真实正常页面双版生成，不为耗额度造其它离线微任务。431完整方案docs/normal-user431-after-guidance-plan-20261209.md（LF SHA19ee1d4326657019dfd99468c91f8fa6347aa55b3bb3bfd68e7a90519e0f387a）仅拟明确改授429未派发6槽与原.300包内未用估算，0新Task/总次数费用/Dify；plan前余4，第三message+modified前余5，无额外writer纠正，未知/其它错误即停。现Task5settled/.033821736，算术余.266178264非账单硬限。BACKLOG431 need-user，尚未批准/执行；当前429消费不续阶段，下一仅取得该具体跨批改授后正常UI执行，不以旧继续指令自动开新真实批。
+do72371及集中返工35520均正常0；Root发现首版API夹具沿用文本转大写业务后退回，DeepSeek改完整一致的八项/13项准入，最终同四文件17项定向通过（pytest2.57秒/宿主3.135秒），main仅版本、编译器无变化、生产30Task12根965与预算密文保持。Root已完整复核产品/新测试/报告；私有work/branch-state430-root/root-review.json记录。已验源54d2d3b实际推送、远程完整SHA核过，P干净fetch/ff-only后原stop/start部署0.421/298/PID47132，新r8/五settled基线和全部30Task12根965/预算密文前后保持；不将示例改进当真实模型遵从通过。验收源提交存在后才能BACKLOG430 done。适用时固定快照/所属PID/执行文件和当前r8/6settled基线核对，再原start/stop部署，不按端口杀进程。每次push前更新根CHANGELOG/适用README与status、整份HANDOFF，显式stage排除work/data/供应商原文/秘密；原main非force推送核远程完整SHA，P干净fetch/ff-only，不让用户代提交。431执行结果与当前下一步以上段为准。
 
 ## 4. 不变边界与剩余交付
 
