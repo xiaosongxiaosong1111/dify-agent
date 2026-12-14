@@ -795,4 +795,4 @@
 
 | 433 | 单轮规划可选至多一次模型调用 | FR35/AT21。正常页面按次限制，不修改全局策略，不降级工具规划，记录实际限制；定向API与浏览器核验。 | deepseek实施 / codex验收 | done | 源78b097fc5d769afc4e54920225d66c3ef6601a00。DeepSeek da8e3ccf 实施与返工，Root验证 single_plan433、planning_attempt_responses、planning_format_diagnostics、task_budget 共81过，前端构建过。Edge拦截全部写入，单次404不回退、刷新历史标志和旧按钮独立路由均过。旧前端分块告警保留，未真实派发。 |
 
-| 434 | 统一规划合同与参数提取成功边校验 | 修正根及容器仅看成功目标节点的歧义，提供成功与失败分支分别处理再合并的可编译示例；隔离单次API确认模型输入与正反例。 | deepseek实施 / codex验收 | pending | 严格保留既有校验和原业务范围，不重放431。 |
+| 434 | 统一规划合同与参数提取成功边校验 | 修正根及容器仅看成功目标节点的歧义，提供成功与失败分支分别处理再合并的可编译示例；隔离单次API确认模型输入与正反例。 | deepseek实施 / codex验收 | done | 源965ad26468bd8eb126d8cd0a7fa3e70688cf69c4。DeepSeek 635843bb实施并返工，Root定向 extraction_guidance434、node_guidance、node_guidance_contracts、planning_contract_current、branch_state_guidance430 共70过。两种模式实际隔离单次API请求核对规则、合同与摘要，原生DSL正反例通过，旧确认保持。 |
