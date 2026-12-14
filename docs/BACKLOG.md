@@ -799,4 +799,4 @@
 
 | 435 | 普通Chatflow单次规划到主动采纳与双包连续验收 | 合成任务在旧全局设置下，隔离单次规划、消息、单次改版三次调用，核验候选未偷换、明确保存、两包修订及费用。 | deepseek实施 / codex验收 | done | 源3bec76e938220c52d8e7df2eb7bc580cd8cdec77。DeepSeek 58a8e83b 实施并按实际合成模板修正需求，Root独立验收单条跨阶段用例过。正常API三次模拟请求、三笔模拟结算、两次单次限制、保留候选差异复核及两包解压/DSL/manifest/历史核对通过。无产品模型或Dify调用。 |
 
-| 436 | 检索为空与资料不足的分流规划示例 | 补431候选遗漏的独立空检索模板指引，隔离核对空结果不经过回答LLM、两处文字与编译连线、技术失败单独处理。 | deepseek实施 / codex验收 | pending | 仅公开合成示例和模拟请求，不替换正式图。 |
+| 436 | 检索为空与资料不足的分流规划示例 | 补431候选遗漏的独立空检索模板指引，隔离核对空结果不经过回答LLM、两处文字与编译连线、技术失败单独处理。 | deepseek实施 / codex验收 | done | 源a3dc283c4594a4601374f3db17874d1861b89e60。DeepSeek 7fbeea8e实施返工，Root定向 empty_retrieval_guidance436、node_guidance、node_guidance_contracts、extraction_guidance434、single_chatflow_delivery435 共67过。空列表不进回答模型，非列表报错，两版固定回复边界和编译连线核对通过。未派发真实调用。 |
