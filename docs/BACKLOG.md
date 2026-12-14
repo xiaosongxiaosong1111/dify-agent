@@ -793,4 +793,4 @@
 
 | 432 | 提取失败可达的路径定位与手工修正引导 | FR26/34/35、AT12。实际违规应给来源、成功口、可达路径与操作，保护合法对照和严格拒绝，定向静态/API验证。 | deepseek实施 / codex验收 | done | 源13d208bd1a70f1f60a549ae40f2ff526b594d191。DeepSeek ed7cdce1 实施及返工。Root定向 extraction_diagnostic432、parameter_extractor、extraction_safety 共40过，真实同后继和旁路分开，拒绝无写入、合法对照正常保存未确认。431原候选仅本机内存复核，2处均有来源/路径/成功口，任务未动。 |
 
-| 433 | 单轮规划可选至多一次模型调用 | FR35/AT21。正常页面按次限制，不修改全局策略，不降级工具规划，记录实际限制；定向API与浏览器核验。 | deepseek实施 / codex验收 | pending | 解决431后原版、消息及改版无法共同控制调用上限的问题；本任务不动真实槽。 |
+| 433 | 单轮规划可选至多一次模型调用 | FR35/AT21。正常页面按次限制，不修改全局策略，不降级工具规划，记录实际限制；定向API与浏览器核验。 | deepseek实施 / codex验收 | done | 源78b097fc5d769afc4e54920225d66c3ef6601a00。DeepSeek da8e3ccf 实施与返工，Root验证 single_plan433、planning_attempt_responses、planning_format_diagnostics、task_budget 共81过，前端构建过。Edge拦截全部写入，单次404不回退、刷新历史标志和旧按钮独立路由均过。旧前端分块告警保留，未真实派发。 |
