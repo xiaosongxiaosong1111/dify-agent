@@ -16,6 +16,60 @@ def reachable(start, successors, excluded=None):
     return seen
 
 
+def _parent_tree(start, successors, excluded):
+    if not isinstance(start,str):return {}
+    parent={start:None};pending=[start];head=0
+    while head<len(pending):
+        source=pending[head];head+=1
+        for target,handle in successors.get(source,[]):
+            if (source,target,handle)==excluded or target in parent:continue
+            parent[target]=(source,handle);pending.append(target)
+    return parent
+
+
+def _path(target, parent):
+    if target not in parent:return None
+    edges=[];node=target
+    while parent.get(node) is not None:
+        source,handle=parent[node];edges.append((source,node,handle));node=source
+    edges.reverse();return edges
+
+
+def failure_witness(start, successors, guard, success_target, success_case_id, consumer, cache):
+    """Deterministic route to consumer that avoids the success edge.
+
+    A route through the guard's failure exit is preferred for display. A route
+    that bypasses the guard entirely is labelled as such, never reported as
+    passing through the failure exit. The per-extractor cache reuses BFS trees.
+    """
+    excluded=(guard,success_target,success_case_id)
+    if cache.get('excluded')!=excluded:
+        cache.clear();cache['excluded']=excluded
+    parent=cache.get('parent')
+    if parent is None:parent=cache['parent']=_parent_tree(start,successors,excluded)
+    branches=cache.setdefault('branches',{})
+    if guard in parent:
+        prefix=_path(guard,parent);best=None;best_handle=None
+        for branch,handle in successors.get(guard,[]):
+            if (guard,branch,handle)==excluded or handle==success_case_id:continue
+            if branch not in branches:branches[branch]=_parent_tree(branch,successors,excluded)
+            tail=_path(consumer,branches[branch])
+            if tail is None:continue
+            candidate=prefix+[(guard,branch,handle)]+tail
+            if best is None or len(candidate)<len(best):best,best_handle=candidate,handle
+        if best is not None:return best,'guard_failure',best_handle
+    direct=_path(consumer,parent)
+    return (direct,'bypass',None) if direct is not None else (None,None,None)
+
+
+def describe_path(path, limit=12):
+    if not path:return '（未找到可展示路径）'
+    steps=[f'-[{handle}]->{target}' if handle not in (None,'source') else f'→{target}' for source,target,handle in path]
+    if len(steps)<=limit:return path[0][0]+''.join(steps)
+    head,tail=limit-4,4
+    return path[0][0]+''.join(steps[:head])+f' …（已截断 {len(steps)-limit} 步）… '+path[-tail][0]+''.join(steps[-tail:])
+
+
 def _refs(data):
     values=[]
     for row in data.get('variables',[]) if isinstance(data.get('variables'),list) else []:

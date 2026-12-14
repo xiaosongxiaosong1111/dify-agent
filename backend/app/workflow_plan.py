@@ -651,8 +651,9 @@ def validate_plan(task: dict, plan: dict, *, _scope_types=None, _scope_file_item
                     prior_id=state_writers[target[1]]
                     errors.append(f'首批同一状态在一次图执行中只允许一个根赋值节点，不猜多个写入节点的顺序或分支合并。冲突变量 conversation.{target[1]}：根节点 {prior_id} 与 {current_id} 同时写入；当前节点 {current_id} 的 items[{row_index}].variable_selector 指向该变量，请只保留一个根写入节点。')
                 state_writers[target[1]]=current_id
-    from .extraction_safety import reachable as success_reachable
+    from .extraction_safety import reachable as success_reachable, failure_witness as extraction_failure_witness, describe_path as describe_extraction_path
     failed_success_paths={}
+    failure_diagnostic_cache={}
 
     def check_ref(node_id: str, selector: Any, field: str) -> None:
         if not isinstance(selector, list) or len(selector) != 2 or not all(isinstance(part, str) for part in selector):
@@ -677,10 +678,18 @@ def validate_plan(task: dict, plan: dict, *, _scope_types=None, _scope_file_item
         if by_id[source]['type']=='parameter-extractor' and variable not in {'__is_success','__reason','__usage'} and extractor_success_targets.get(source) not in dominators.get(node_id,set()):
             errors.append(f'节点 {node_id} 的 {field} 使用了未经成功分支保护的提取参数 {source}.{variable}，不能使用失败默认值。')
         if by_id[source]['type']=='parameter-extractor' and variable not in {'__is_success','__reason','__usage'} and source in extractor_success_targets:
+            policy=by_id[source]['config']['failure_policy'];success=extractor_success_targets[source]
             if source not in failed_success_paths:
-                policy=by_id[source]['config']['failure_policy']
-                failed_success_paths[source]=success_reachable(start_id,successors,(policy['guard_node_id'],extractor_success_targets[source],policy['success_case_id']))
-            if node_id in failed_success_paths[source]:errors.append(f'节点 {node_id} 的 {field} 可能从提取失败路径到达，不能绕回成功节点后使用默认业务值。')
+                failed_success_paths[source]=success_reachable(start_id,successors,(policy['guard_node_id'],success,policy['success_case_id']))
+            if node_id in failed_success_paths[source]:
+                route,kind,_=extraction_failure_witness(start_id,successors,policy['guard_node_id'],success,policy['success_case_id'],node_id,failure_diagnostic_cache.setdefault(source,{}))
+                path=describe_extraction_path(route);guard=policy['guard_node_id'];case=policy['success_case_id']
+                if kind=='bypass':
+                    errors.append(f'节点 {node_id} 的 {field} 读取提取参数 {source}.{variable}，绕过提取成功检查。实际路径 {path}；应经检查节点 {guard} 的成功端口 {case} 到 {success}。请把该字段读取移到成功检查后的专属分支，入口其他路径不得读取原参数；汇合后只取分支处理结果，再重新静态检查。')
+                elif kind=='guard_failure':
+                    errors.append(f'节点 {node_id} 的 {field} 读取提取参数 {source}.{variable}，可能从提取失败路径到达，不能绕回成功节点后使用默认业务值。实际路径 {path}；应经检查节点 {guard} 的成功端口 {case} 到 {success}。请分开成功／失败出口：仅在成功分支内读取 {source} 的原参数，失败分支不取默认业务值，汇合后只取分支处理结果，再重新静态检查。')
+                else:
+                    errors.append(f'节点 {node_id} 的 {field} 读取提取参数 {source}.{variable}，未经过提取成功检查。应经检查节点 {guard} 的成功端口 {case} 到 {success}。请仅在成功分支内读取 {source} 的原参数，失败分支不取默认业务值，汇合后只取分支处理结果，再重新静态检查。')
         if source not in dominators.get(node_id, set()):
             errors.append(f"节点 {node_id} 的 {field} 引用源 {source} 不保证在所有路径上游（可能来自兄弟分支）")
             return

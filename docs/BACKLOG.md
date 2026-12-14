@@ -790,3 +790,5 @@
 | 430 | 分支布尔聚合到唯一会话writer的完整规划示例 | 编译器已有能力；补规划实际携带的公开完整Chatflow例子、既有assigner指引及真实编译/正常隔离API构建，保留所有严格拒绝和旧图。0真实产品模型/Dify。 | deepseek整包实施 / codex验收 | done | 源54d2d3bb8972841f2a2d9f85fd5ea938fcda3de4已存在且已推。DS find28291/do72371/集中返工35520正常0，会话80f6ba3b-ee37-421e-a8e7-b921bc8f6035。Root最终17项定向过（pytest2.57秒/宿主3.135秒），0.421.0-6e0cc72fdae93c11f7dd/298/PID47132已原stop/start保护部署，完整源快照/health/管理员所属及30Task/r8五settled/12根965/预算密文前后保持。详docs/branch-state-guidance430.md；不是实际模型遵从或双版主线通过。 |
 
 | 431 | 0.421正常页面双版交付的独立剩余六槽批 | 复用r8与两访谈，沿用已有6次未派发范围及原0.300累计估算，不增Task/总上界/Dify。 | codex正常UI验收 / deepseek必要开发 | blocked | 12月14日按具体方案后的继续指令执行，预检30任务/12根965保持；唯一原版规划1HTTP、invalid/needs_decision，提取失败路径可达两处参数引用，正确拦截。新增结算估算0.013688520，累计6笔0.047510256，unknown/reserved均0；r8无正式图/双ZIP/Dify，余5保留不重放。DeepSeek只读核查完成，Root定向18项及合成同后继两种拒绝与合法对照均过，未发现新代码缺陷。详docs/normal-user431-live-result-20261214.md。 |
+
+| 432 | 提取失败可达的路径定位与手工修正引导 | FR26/34/35、AT12。实际违规应给来源、成功口、可达路径与操作，保护合法对照和严格拒绝，定向静态/API验证。 | deepseek实施 / codex验收 | pending | 由431暴露，限合成与本机，不派发产品模型/Dify。 |
