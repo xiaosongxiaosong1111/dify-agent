@@ -86,7 +86,7 @@ async def lifespan(application):
     yield
 
 
-app = FastAPI(title="Sierra 本机工作台", version="0.422.0", lifespan=lifespan)
+app = FastAPI(title="Sierra 本机工作台", version="0.423.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:8765", "http://localhost:8765"], allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type"], expose_headers=["X-Sierra-Settings-Source"])
 
 REQ_KEYS = ("goal", "audience", "input", "output", "rules", "knowledge", "exceptions", "tests")
@@ -249,6 +249,11 @@ class Confirmation(BaseModel):
 
 class Revision(BaseModel):
     revision: int
+
+
+class GenerateOnceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: StrictInt = Field(ge=1)
 
 
 class Message(BaseModel):
@@ -668,12 +673,13 @@ def planning_history(item_id: str):
     return {"revision": task["revision"], "runs": task["planning_runs"]}
 
 
-@app.post("/api/tasks/{item_id}/plan/generate")
-async def generate_plan(item_id: str, payload: Revision):
+async def _generate_plan(item_id: str, payload: Revision, *, single_attempt: bool = False):
     from .workflow_plan import validate_plan
     with store.lock:
         task = get_task(item_id)
         require_idle(task)
+        if single_attempt and task["app_type"] not in {"workflow", "advanced-chat"}:
+            raise HTTPException(422, "单次生成仅适用于 Workflow 或 Chatflow；未改变应用类型或原有生成方式。")
         require_revision(task, payload.revision)
         if any(not v.strip() or v.strip().startswith(("待确认", "待补充", "未知")) for v in task["requirements"].values()):
             raise HTTPException(422, "请先明确八项需求，再生成流程方案。")
@@ -692,9 +698,17 @@ async def generate_plan(item_id: str, payload: Revision):
         from .node_guidance import for_task as node_rules_for_task, provenance as node_rule_provenance
         node_guidance = node_rules_for_task(task)
         settings = copy.deepcopy(get_settings())
+        global_max_retries = settings["max_retries"]
+        if single_attempt and planning_tool_policy.get(task["id"]).get("enabled"):
+            raise HTTPException(422, "工具规划策略已启用，单次生成不会关闭策略、改变全局设置或派发请求；请使用原有生成方式，或先明确调整工具策略。")
         tool_context=planning_tool_policy.context(task,provider)
+        if single_attempt:
+            settings["max_retries"] = 0
         previous_status = task["status"]
         operation = {"id": str(uuid.uuid4()), "revision": task["revision"], "provider_id": provider["id"], "model": provider["model"], "status": "running", "previous_status": previous_status, "attempts": [], "created_at": now(), "settings": settings, "pricing": copy.deepcopy(provider.get("pricing")), "estimated_cost_usd": 0, "cost_is_estimate": True}
+        if single_attempt:
+            operation["single_attempt"] = True
+            operation["global_max_retries"] = global_max_retries
         operation["node_guidance"] = node_rule_provenance(node_guidance)
         operation['acceptance_cases'] = case_provenance(acceptance_cases)
         task["planning_runs"].append(operation)
@@ -808,6 +822,16 @@ async def generate_plan(item_id: str, payload: Revision):
                 current["status"] = "paused"
             save_task(current)
         raise
+
+
+@app.post("/api/tasks/{item_id}/plan/generate")
+async def generate_plan(item_id: str, payload: Revision):
+    return await _generate_plan(item_id, payload)
+
+
+@app.post("/api/tasks/{item_id}/plan/generate-once")
+async def generate_plan_once(item_id: str, payload: GenerateOnceRequest):
+    return await _generate_plan(item_id, payload, single_attempt=True)
 
 
 @app.get("/api/tasks/{item_id}/test-cases")

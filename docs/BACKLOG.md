@@ -792,3 +792,5 @@
 | 431 | 0.421正常页面双版交付的独立剩余六槽批 | 复用r8与两访谈，沿用已有6次未派发范围及原0.300累计估算，不增Task/总上界/Dify。 | codex正常UI验收 / deepseek必要开发 | blocked | 12月14日按具体方案后的继续指令执行，预检30任务/12根965保持；唯一原版规划1HTTP、invalid/needs_decision，提取失败路径可达两处参数引用，正确拦截。新增结算估算0.013688520，累计6笔0.047510256，unknown/reserved均0；r8无正式图/双ZIP/Dify，余5保留不重放。DeepSeek只读核查完成，Root定向18项及合成同后继两种拒绝与合法对照均过，未发现新代码缺陷。详docs/normal-user431-live-result-20261214.md。 |
 
 | 432 | 提取失败可达的路径定位与手工修正引导 | FR26/34/35、AT12。实际违规应给来源、成功口、可达路径与操作，保护合法对照和严格拒绝，定向静态/API验证。 | deepseek实施 / codex验收 | done | 源13d208bd1a70f1f60a549ae40f2ff526b594d191。DeepSeek ed7cdce1 实施及返工。Root定向 extraction_diagnostic432、parameter_extractor、extraction_safety 共40过，真实同后继和旁路分开，拒绝无写入、合法对照正常保存未确认。431原候选仅本机内存复核，2处均有来源/路径/成功口，任务未动。 |
+
+| 433 | 单轮规划可选至多一次模型调用 | FR35/AT21。正常页面按次限制，不修改全局策略，不降级工具规划，记录实际限制；定向API与浏览器核验。 | deepseek实施 / codex验收 | pending | 解决431后原版、消息及改版无法共同控制调用上限的问题；本任务不动真实槽。 |
