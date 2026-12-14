@@ -41,7 +41,7 @@ RULES = {
     ],
     'parameter-extractor': [
         'Workflow Plan参数提取使用query:[上游节点ID,文字变量]，不是query_variable_selector；reasoning_mode必须明确为prompt。',
-        'parameters须逐项给name/type/description/required；失败分支不读取提取字段，required不保证提取成功或业务单号非空。',
+        'parameters须逐项给name/type/description/required；required不保证提取成功或业务非空。只有__is_success/__reason/__usage免于成功边限制，其类型和作用域等仍须校验；其余业务字段的每个读取者都必须在移除精确guard-success_case_id-target成功边后从该提取所在作用域入口不可达。仅经过同一目标节点不够；入口绕过、间接汇合和失败路径都不允许。公共聚合只能读取分支处理结果，不能读取原始业务字段或默认值，公共code也不能重读；成功分支独占的聚合读取原字段是合法的，因为成功边对它是必经的。',
         'failure_policy明确explicit_success_branch、guard_node_id、success_case_id；守卫只有__is_success的number = 1一条条件，不能把它当boolean。',
         '提取成功后仍按业务要求另行检查空白或格式；此规则不替用户选择业务有效性条件，不猜编号或外部接口。',
     ],
@@ -66,7 +66,7 @@ LIMITS = {
     'code':'不包含独立受限代码样例执行；静态有效不代表可运行、输出类型正确或业务规则通过。',
     'llm':'文字样例不证明模型可用、生成质量或结构化/图像/工具能力。',
     'start':'仅合成开始入口示例；定时Workflow按已确认trigger-schedule规则，不用本例替换触发方式或用户类型。',
-    'parameter-extractor':'只演示根层文字prompt提取与严格成功分支，不证明模型提取质量或实际业务字段有效。',
+    'parameter-extractor':'只演示根层文字prompt提取、严格成功分支和两路处理结果的first_available合成，不证明模型提取质量或实际业务字段有效；合成结构不是固定业务流程。',
     'question-classifier':'只提供文字分类路由与合成例子，不证明模型分类准确性、模型可用性、置信度或真实业务分支已验收。',
     'assigner':'仅Chatflow根层标量状态演示，不提供Workflow根层赋值/容器写入或多writer支持，不证明真实会话持久性。',
 }
@@ -101,12 +101,14 @@ def _example(kind, mode):
             'parameters':[{'name':'order_no','type':'string','description':'提取明确给出的合成订单号，不编造。','required':True}],
             'instruction':'信息不足时不猜订单号。','failure_policy':{'behavior':'explicit_success_branch','guard_node_id':'check','success_case_id':'ok'}}}
         check = {'id':'check','type':'if-else','config':{'cases':[{'case_id':'ok','logical_operator':'and','conditions':[{'variable_selector':['extract','__is_success'],'varType':'number','comparison_operator':'=','value':'1'}]}]}}
-        success = {'id':'success','type':'template-transform','config':{'template':'收到订单号 {{ order }}','variables':[{'variable':'order','value_selector':['extract','order_no']}]}}
+        success = {'id':'success','type':'template-transform','config':{'template':'成功分支处理订单号 {{ order }}，不据此认定业务有效。','variables':[{'variable':'order','value_selector':['extract','order_no']}]}}
         failure = {'id':'failure','type':'template-transform','config':{'template':'请补充明确订单号。','variables':[]}}
-        nodes = [start,extract,check,success,failure,terminal('done_success','success','output'),terminal('done_failure','failure','output')]
+        merge = {'id':'merge','type':'variable-aggregator','config':{'variables':[['success','output'],['failure','output']],'output_type':'string','selection_mode':'first_available'}}
+        nodes = [start,extract,check,success,failure,merge,terminal('done','merge','output')]
         edges = [{'source':'start','target':'extract'},{'source':'extract','target':'check'},
             {'source':'check','source_handle':'ok','target':'success'},{'source':'check','source_handle':'false','target':'failure'},
-            {'source':'success','target':'done_success'},{'source':'failure','target':'done_failure'}]
+            {'source':'success','target':'merge'},{'source':'failure','target':'merge'},
+            {'source':'merge','target':'done'}]
     elif kind == 'assigner':
         states = [{'name':'input_present','var_type':'boolean','initial_value':False,'description':'仅演示本会话输入是否非空',
             'persistence_policy':'per_conversation','unwritten_policy':'retain_current'}]
