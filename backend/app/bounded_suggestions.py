@@ -2,6 +2,7 @@
 import copy,uuid
 from fastapi import HTTPException
 from .planning import draft_plan,PlanningStopped
+from .case_route_comparison import input_sha256
 
 
 async def suggest(h,item_id,revision,kind,build_messages,validate,apply,*,settings_override=None):
@@ -13,6 +14,7 @@ async def suggest(h,item_id,revision,kind,build_messages,validate,apply,*,settin
         settings=copy.deepcopy(h.get_settings())
         if settings_override is not None:settings=copy.deepcopy(settings_override)
         op={'id':str(uuid.uuid4()),'kind':kind,'revision':revision,'provider_id':provider['id'],'model':provider['model'],'status':'running','previous_status':task['status'],'attempts':[],'created_at':h.now(),'settings':settings,'pricing':copy.deepcopy(provider.get('pricing')),'estimated_cost_usd':0,'cost_is_estimate':True,'routing':{'operation':kind,'selected_role':'light' if kind=='cases' and h.routing.get(item_id)['enabled'] else 'main','policy_revision':h.routing.get(item_id)['policy_revision']}}
+        if kind=='cases':op['case_input_sha256']=input_sha256(messages)
         task['planning_runs'].append(op);task['status']='planning';h.save_task(task)
 
     def checkpoint():

@@ -150,6 +150,13 @@ class TaskBudgetManager:
                 task=h.get_task(item_id);h.require_revision(task,revision);ledger=self.get(item_id)
                 return {**summarize(ledger),'task_id':item_id,'task_revision':task['revision'],'policy_revision':ledger['policy_revision'],'ledger_created_at':ledger['created_at'],'excluded_history_present':ledger['excluded_history_present'],'captured_at':h.now()}
 
+        @h.app.get('/api/tasks/{item_id}/budget/case-route-comparison')
+        def case_route_comparison(item_id:str,revision:int):
+            from .case_route_comparison import compare
+            with h.store.lock:
+                task=h.get_task(item_id);h.require_revision(task,revision);ledger=self.get(item_id)
+                return compare(task,ledger,task_id=item_id)
+
         @h.app.get('/api/tasks/{item_id}/budget')
         def get_budget(item_id:str):
             with h.store.lock:
