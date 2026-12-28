@@ -205,7 +205,9 @@ check(()=>{
  assert.ok(source.includes('DATASET_DIFF_NOTICES.verify'));
  assert.ok(source.includes("state.record?.status!=='proposed'?'historical'"));
  assert.ok(source.includes("state.stale?'changed'"));
- assert.ok(source.includes("!state.snapshot_current?'stale':'current'"));
+ assert.ok(source.includes("!snapshotUsable?'stale':'current'"));
+ assert.ok(source.includes("const snapshotUsable=!!state?.snapshot&&state.snapshot_current&&!snapshotIsExpired"));
+ assert.ok(source.includes("const snapshotIsExpired=snapshot?snapshotExpired(snapshot,nowMs):false"));
  assert.ok(source.includes('知识库选择 · 未提议修改'));
 });
 
