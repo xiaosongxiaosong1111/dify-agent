@@ -8,10 +8,10 @@ from app.after_sales_starter import prepare
 def graph():return json.loads(prepare(context(),inputs())[0])
 
 
-def walk(plan,success,order_no,queries):
+def walk(plan,success,order_no,queries,state=None):
     """Execute only the repository-owned public order branch after extraction."""
     nodes={n['id']:n for n in plan['nodes']};values={'extract_order':{'__is_success':success,'order_no':order_no}}
-    values['conversation']={r['name']:r['initial_value'] for r in plan.get('conversation_variables',[])}
+    values['conversation']=state if state is not None else {r['name']:r['initial_value'] for r in plan.get('conversation_variables',[])}
     if 'order_followup' in nodes:
         scope={};exec(nodes['order_followup']['config']['code'],scope)
         values['order_followup']=scope['main']('查询订单',False,False)
@@ -61,11 +61,20 @@ def test_extraction_failure_still_bypasses_business_values(value):
     assert walk(graph(),0,value,calls)==inputs()['missing_order_reply'] and calls==[]
 
 
-@pytest.mark.parametrize('value',['DEMO-001',' DEMO-001 ','UNLISTED-DEMO'])
+@pytest.mark.parametrize('value',['DEMO-001',' DEMO-001 ','UNLISTED-DEMO','A','A'*64,'A_b-9','\tDEMO-001\n'])
 def test_nonblank_known_and_unknown_orders_still_query_once(value):
     calls=[];answer=walk(graph(),1,value,calls)
     assert calls==['order_lookup'] and answer.startswith('【模拟订单查询，非真实订单】')
     assert ('已发货' in answer) == (value.strip()=='DEMO-001')
+
+
+@pytest.mark.parametrize('value',['１２３','A B','DEMO\n001','-BAD','_BAD','A'*65,'DEMO-001!',
+    '-BAD ',' A B ','\u3000-BAD\u3000'],ids=repr)
+def test_malformed_order_uses_fixed_question_registers_wait_and_never_queries(value):
+    state={r['name']:r['initial_value'] for r in graph().get('conversation_variables',[])};calls=[]
+    assert walk(graph(),1,value,calls,state)==inputs()['missing_order_reply']
+    assert calls==[]
+    assert state['order_wait_requested'] is True and state['order_wait_consumed'] is False
 
 
 @pytest.mark.parametrize('value',[None,7,{}])

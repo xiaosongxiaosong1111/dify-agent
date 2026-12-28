@@ -91,6 +91,14 @@ def test_still_missing_reopens_exactly_one_waiting_question():
     assert 'order_lookup' in turn(p,'DEMO-001',s,order_no='DEMO-001',forbid_classifier=True)[1]
     assert not pending(s)
 
+
+def test_malformed_extracted_order_registers_wait_then_valid_followup_bypasses_classifier_once():
+    p=graph();s=state(p);answer,seen=turn(p,' A B ',s,order_no=' A B ')
+    assert answer==inputs()['missing_order_reply'] and 'order_lookup' not in seen and pending(s)
+    answer,seen=turn(p,' DEMO-001 ',s,order_no=' DEMO-001 ',forbid_classifier=True)
+    assert answer=='【模拟订单查询，非真实订单】合成样例：已发货。' and 'intent' not in seen
+    assert seen.count('order_lookup')==1 and not pending(s)
+
 def test_native_boolean_declarations_and_unique_writers_roundtrip():
     p=graph();before=copy.deepcopy(p);text,checked=compile_workflow_plan({**context(),'workflow_plan':p});assert checked['valid']
     native=yaml.safe_load(text);rows=native['workflow']['conversation_variables']

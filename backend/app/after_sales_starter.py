@@ -15,16 +15,18 @@ NOTE = ('仅准备售后资料问答及合成订单分支：不调用模型、�
         '分类、订单号提取及资料回答在未来真实运行时会调用所选模型并可能收费；检索也可能产生费用。'
         '草稿声明两个每会话布尔标记登记和消费缺号追问，首次均false，不跨会话共享；'
         '仅已等待且本轮只含1—64位字母数字下划线连字符单号时绕过分类，普通新问题仍分类。'
+        '订单号提取成功后须为文字，去首尾空白后完整匹配ASCII字母数字开头、其余为字母数字下划线连字符的1—64位单号才查询，格式不符按缺号追问。'
         '分类/提取/检索效果未验证，技术失败仍可终止，不承诺全部异常转人工。'
         '没有推断模板覆盖其它需求；主动采用后仍须复核完整图、保存、确认并按原范围导入和试跑。')
 COLLECT_CODE = ('def main(documents: list) -> dict:\n'
     '    if not isinstance(documents, list):\n'
     '        raise ValueError("检索结果须为列表，不将异常当无命中。")\n'
     '    return {"has_result": bool(documents)}\n')
-ORDER_VALUE_CODE = ('def main(order_no: str) -> dict:\n'
+ORDER_VALUE_CODE = ('import re\n'
+    'def main(order_no: str) -> dict:\n'
     '    if not isinstance(order_no, str):\n'
     '        raise ValueError("提取的订单号须为文字，不转换类型或把类型错误当缺号。")\n'
-    '    return {"has_order": bool(order_no.strip())}\n')
+    '    return {"has_order": bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", order_no.strip()))}\n')
 FOLLOWUP_CODE = ('import re\n'
     'def main(query: str, requested: bool, consumed: bool) -> dict:\n'
     '    if not isinstance(query, str) or type(requested) is not bool or type(consumed) is not bool:\n'
@@ -102,10 +104,10 @@ def prepare(task, inputs):
         'failure_policy':{'behavior':'explicit_success_branch','guard_node_id':'check_order','success_case_id':'extracted'}})
     node('check_order','if-else','提取成功后才能查询',{'cases':[{'case_id':'extracted','logical_operator':'and','conditions':[
         {'variable_selector':['extract_order','__is_success'],'varType':'number','comparison_operator':'=','value':'1'}]}]})
-    node('validate_order','code','核对业务订单号非空',{'code_language':'python3','code':ORDER_VALUE_CODE,
+    node('validate_order','code','核对业务订单号格式',{'code_language':'python3','code':ORDER_VALUE_CODE,
         'variables':[{'variable':'order_no','value_selector':['extract_order','order_no']}],
         'outputs':{'has_order':{'type':'boolean','children':None}}})
-    node('check_order_value','if-else','非空订单号才能查询',{'cases':[{'case_id':'has_order','logical_operator':'and','conditions':[
+    node('check_order_value','if-else','格式合法订单号才能查询',{'cases':[{'case_id':'has_order','logical_operator':'and','conditions':[
         {'variable_selector':['validate_order','has_order'],'varType':'boolean','comparison_operator':'is','value':True}]}]})
     node('order_lookup','code','合成订单查询（非真实接口）',{'code_language':'python3','code':template({}),
         'variables':[{'variable':'order_id','value_selector':['extract_order','order_no']}],
