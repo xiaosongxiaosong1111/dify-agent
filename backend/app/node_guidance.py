@@ -20,6 +20,7 @@ RULES = {
         '分数阈值与重排须明确选择；开启重排需要独立供应商和型号，不继承回答模型。检索无命中与检索失败分别处理。',
         '回答LLM须用context_variable_selector绑定检索result，并在system_prompt或user_prompt中精确引用{{#context#}}；只有绑定不会把资料自动插入提示。',
         '仅当需求明确要求区分“检索为空”与“有片段但证据不足”时采用分流示例：检索后先用代码校验result确为列表（非列表抛错，不当无命中），再按布尔结果分支；无命中以固定模板直接结束、绝不经回答LLM，非空才进入绑定原检索result的LLM。示例中无命中固定话术与LLM证据不足话术为同一句合成无答案文字，两处措辞均以用户确认为准、可分别修改；旁路模板不得读取检索result，技术失败不得套用无命中固定回复。',
+        '按需检索须由正常业务意图分支显式到达（从开始节点经正常路径可达），不能只经参数提取等技术失败路径到达，也不能是孤立不可达节点；只有业务确有授权的回退才允许进入检索。技术失败不等于FAQ或普通意图，不可从失败分支读取业务值。',
     ],
     'if-else': [
         '每个case须有独立case_id、逻辑关系和类型正确的条件，并连接每个case及false出口。',
@@ -46,6 +47,8 @@ RULES = {
         'parameters须逐项给name/type/description/required；required不保证提取成功或业务非空。只有__is_success/__reason/__usage免于成功边限制，其类型和作用域等仍须校验；其余业务字段的每个读取者都必须在移除精确guard-success_case_id-target成功边后从该提取所在作用域入口不可达。仅经过同一目标节点不够；入口绕过、间接汇合和失败路径都不允许。公共聚合只能读取分支处理结果，不能读取原始业务字段或默认值，公共code也不能重读；成功分支独占的聚合读取原字段是合法的，因为成功边对它是必经的。',
         'failure_policy明确explicit_success_branch、guard_node_id、success_case_id；守卫只有__is_success的number = 1一条条件，不能把它当boolean。',
         '提取成功后仍按业务要求另行检查空白或格式；此规则不替用户选择业务有效性条件，不猜编号或外部接口。',
+        'guard声明的成功case和false出口都须连接，不得漏连；提取失败或其它技术失败不等于FAQ或普通意图，不得把失败分支当资料问答，也不可从失败分支读取业务值。',
+        '如业务要求只查询本轮明确给出的订单号，不得凭空猜测或替换订单号；读取原字段前须先在成功分支内核对类型为文字、完整格式及本轮原文中的完整字面量（明确补号时trim后整句精确相等），不硬编码具体单号或强制所有业务都如此。',
     ],
     'question-classifier': [
         'query_variable_selector是文字选择器：Chatflow用[sys,query]，Workflow用[开始节点ID,query]或已声明的开始文字变量；不会自动选择问题，也不接受模板字符串代替选择器。',
@@ -53,6 +56,7 @@ RULES = {
         'instruction是文字规则，最多10000字符，不支持动态模板、置信度输出或阈值；不编造threshold或error路由。',
         'unmatched_policy固定behavior=first_class、class_id为首项真实id。'+CLASSIFIER_FALLBACK_NOTE,
         '分类先判断本轮业务意图：必要字段缺失交下游参数提取／追问／守卫，不能把缺字段自动当范围外；明确区分业务词语与权限／接入需求，不因一句提及订单就等同要求连接真实系统。',
+        '技术失败不等于FAQ或普通意图，不把提取等技术失败当作分类结果；按需检索须由正常业务意图分支显式到达，不能只经技术失败路径进入，只有业务确有授权的回退才允许。',
     ],
     'assigner': [
         '此条只提供Chatflow根层会话赋值；先明确conversation_variables的类型/初值/per_conversation及retain_current，不自动声明用户未确认的状态。',
@@ -60,6 +64,7 @@ RULES = {
         'over-write来源必须与目标标量类型一致且路径可用；每个变量全图唯一writer，同一assigner项列表不能读取正在写入的状态，不允许隐式并行竞争。',
         '不同变量可由各自唯一writer串行更新；这不授权同一变量多写、全局跨会话状态或未明确的业务转移算法。',
         'boolean会话状态可把互斥分支的boolean code输出经first_available变量聚合，再由同一个根assigner写入；false是有效候选、不跳过；不新增未明确的状态或业务规则。',
+        'Chatflow中template-transform的variables绑定会话状态时，必须显式声明value_type且与声明类型一致（例如boolean状态写value_type为boolean，不省略、不用string隐式转换）；Workflow不引入会话状态。',
     ],
 }
 LIMITS = {
@@ -79,7 +84,7 @@ ALIASES = {
     'llm':('大模型','llm','回答','生成回复'),
     'start':('用户输入','开始变量','输入变量','query','start'),
     'parameter-extractor':('参数提取','提取明确','提取订单','提取号码','parameter-extractor','order_no'),
-    'question-classifier':('问题分类','意图分类','分类路由','分类节点','question-classifier'),
+    'question-classifier':('问题分类','意图分类','分类路由','分类节点','识别意图','按意图','意图分流','question-classifier'),
     'assigner':('会话状态','每会话','标记','持久状态','assigner','会话赋值'),
 }
 NOTE = '当前已整理的专项规则；暂无条目不表示节点不受支持，根层示例不代表容器任意组合。示例是合成Workflow Plan，不是原生DSL或可直接导入的业务方案；占位资源必须由用户选择，不能自动采纳。'
