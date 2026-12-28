@@ -24,9 +24,16 @@ export type MissingEdgeResult={ok:true;text:string;edge:MissingEdge;newlyReachab
 
 type EdgesSpan={start:number;insertAt:number;empty:boolean};
 type ScanResult={ok:true;edges:EdgesSpan}|{ok:false;error:string};
+export type JsonPathSegment=string|number;
+export type JsonPropertySpan={valueStart:number;valueEnd:number};
+export type JsonObjectSpan={kind:'object';start:number;end:number;empty:boolean;insertAt:number;props:Map<string,JsonPropertySpan>};
+export type JsonArraySpan={kind:'array';start:number;end:number;empty:boolean;insertAt:number};
+export type JsonValueSpan=JsonObjectSpan|JsonArraySpan;
+export type JsonPathScanResult={ok:true;locations:Map<string,JsonValueSpan>}|{ok:false;error:string;limited?:boolean};
+export const jsonPathKey=(path:JsonPathSegment[])=>JSON.stringify(path);
 
-function scanPlanText(text:string):ScanResult{
- if(text.length>MISSING_BRANCH_MAX_TEXT)return {ok:false,error:'流程原文超过本面板扫描上限，未提供补接。'};
+export function scanJsonPaths(text:string,paths:JsonPathSegment[][]):JsonPathScanResult{
+ if(text.length>MISSING_BRANCH_MAX_TEXT)return {ok:false,limited:true,error:'文本超过面板扫描上限，请用高级 JSON 编辑并由后台检查。'};
  const len=text.length,isWs=(c:string)=>c===' '||c==='\t'||c==='\n'||c==='\r';
  const skipWs=(pos:number)=>{while(pos<len&&isWs(text[pos]))pos++;return pos};
  const fail=(message:string):never=>{throw new Error(message)};
@@ -45,11 +52,23 @@ function scanPlanText(text:string):ScanResult{
   try{const value:unknown=JSON.parse(raw);if(typeof value==='string')return value}catch{}
   return fail('对象键无法解析');
  };
- let rootEdges:EdgesSpan|undefined;
- function parseObject(pos:number,depth:number):number{
+ const requested=new Set<string>(),prefixes=new Set<string>();
+ for(const path of paths){
+  requested.add(jsonPathKey(path));
+  for(let i=0;i<=path.length;i++)prefixes.add(jsonPathKey(path.slice(0,i)));
+ }
+ const trackPaths=requested.size>0,locations=new Map<string,JsonValueSpan>();
+ function parseObject(pos:number,depth:number,path:JsonPathSegment[]|null):number{
+  const start=pos,keyPath=path?jsonPathKey(path):null,record=!!keyPath&&requested.has(keyPath);
+  const props=record?new Map<string,JsonPropertySpan>():null;
   let j=skipWs(pos+1);
-  if(text[j]==='}')return j+1;
+  if(text[j]==='}'){
+   const end=j+1;
+   if(record&&keyPath)locations.set(keyPath,{kind:'object',start,end,empty:true,insertAt:start+1,props:props!});
+   return end;
+  }
   const seen=new Set<string>();
+  let lastValueEnd=-1;
   while(true){
    j=skipWs(j);
    if(text[j]!=='"')fail('对象键必须是字符串');
@@ -58,47 +77,62 @@ function scanPlanText(text:string):ScanResult{
    seen.add(key);
    j=skipWs(keyEnd);
    if(text[j]!==':')fail('对象缺少冒号');
-   j=skipWs(j+1);
-   if(depth===0&&key==='edges'&&text[j]==='[')j=parseArray(j,depth+1,true);
-   else j=parseValue(j,depth+1);
-   j=skipWs(j);
+   const valueStart=skipWs(j+1);
+   let childPath:JsonPathSegment[]|null=null;
+   if(path){
+    const candidate=[...path,key];
+    if(prefixes.has(jsonPathKey(candidate)))childPath=candidate;
+   }
+   lastValueEnd=parseValue(valueStart,depth+1,childPath);
+   if(props)props.set(key,{valueStart,valueEnd:lastValueEnd});
+   j=skipWs(lastValueEnd);
    if(text[j]===','){j++;continue}
-   if(text[j]==='}')return j+1;
+   if(text[j]==='}'){
+    const end=j+1;
+    if(record&&keyPath)locations.set(keyPath,{kind:'object',start,end,empty:false,insertAt:lastValueEnd,props:props!});
+    return end;
+   }
    fail('对象未正确结束');
   }
   return fail('对象未正确结束');
  }
- function parseArray(pos:number,depth:number,record:boolean):number{
-  const start=pos;
+ function parseArray(pos:number,depth:number,path:JsonPathSegment[]|null):number{
+  const start=pos,keyPath=path?jsonPathKey(path):null,record=!!keyPath&&requested.has(keyPath);
   let j=skipWs(pos+1);
   if(text[j]===']'){
    const end=j+1;
-   if(record)rootEdges={start,insertAt:start+1,empty:true};
+   if(record&&keyPath)locations.set(keyPath,{kind:'array',start,end,empty:true,insertAt:start+1});
    return end;
   }
-  let lastEnd=-1;
+  let index=0,lastEnd=-1;
   while(true){
    j=skipWs(j);
-   lastEnd=parseValue(j,depth+1);
+   let childPath:JsonPathSegment[]|null=null;
+   if(path){
+    const candidate=[...path,index];
+    if(prefixes.has(jsonPathKey(candidate)))childPath=candidate;
+   }
+   lastEnd=parseValue(j,depth+1,childPath);
+   index++;
    j=skipWs(lastEnd);
    if(text[j]===','){j++;continue}
    if(text[j]===']'){
     const end=j+1;
-    if(record)rootEdges={start,insertAt:lastEnd,empty:false};
+    if(record&&keyPath)locations.set(keyPath,{kind:'array',start,end,empty:false,insertAt:lastEnd});
     return end;
    }
    fail('数组未正确结束');
   }
   return fail('数组未正确结束');
  }
- function parseValue(pos:number,depth:number):number{
+ function parseValue(pos:number,depth:number,path:JsonPathSegment[]|null):number{
   if(depth>MAX_DEPTH)fail('JSON 嵌套超过限制');
   let j=skipWs(pos);
   if(j>=len)fail('JSON 提前结束');
   const c=text[j];
   if(c==='"')return readString(j);
-  if(c==='{')return parseObject(j,depth);
-  if(c==='[')return parseArray(j,depth,false);
+  if(c==='{')return parseObject(j,depth,path);
+  if(c==='[')return parseArray(j,depth,path);
   const start=j;
   while(j<len){const d=text[j];if(isWs(d)||d===','||d===']'||d==='}')break;j++}
   if(j===start)fail('JSON 值无效');
@@ -107,13 +141,21 @@ function scanPlanText(text:string):ScanResult{
  try{
   const start=skipWs(0);
   if(text[start]!=='{')return {ok:false,error:'流程计划顶层必须是 JSON 对象。'};
-  const end=parseValue(start,0);
+  const end=parseValue(start,0,trackPaths?[]:null);
   if(skipWs(end)!==len)return {ok:false,error:'JSON 末尾存在多余内容。'};
-  if(!rootEdges)return {ok:false,error:'未找到根层 edges 数组。'};
-  return {ok:true,edges:rootEdges};
+  return {ok:true,locations};
  }catch(e){
   return {ok:false,error:e instanceof Error?e.message:'JSON 扫描失败。'};
  }
+}
+
+function scanPlanText(text:string):ScanResult{
+ if(text.length>MISSING_BRANCH_MAX_TEXT)return {ok:false,error:'流程原文超过本面板扫描上限，未提供补接。'};
+ const scanned=scanJsonPaths(text,[['edges']]);
+ if(!scanned.ok)return {ok:false,error:scanned.error};
+ const span=scanned.locations.get(jsonPathKey(['edges']));
+ if(!span||span.kind!=='array')return {ok:false,error:'未找到根层 edges 数组。'};
+ return {ok:true,edges:{start:span.start,insertAt:span.insertAt,empty:span.empty}};
 }
 
 type NodeInfo={id:string;type:string;title:string;raw:JsonObject};
