@@ -158,11 +158,16 @@ class DifyClient:
                     if _console_refreshed and self._managed:
                         with self.store.lock:
                             current=self.store.get('environment',self.env['id'])
-                            if (self._same_source(current)
-                                    and self.store.secret(self.env['id'],'console_token')==key and available(self.store,current)):
+                            unchanged = (self._same_source(current)
+                                    and available(self.store,current)
+                                    and (self.store.secret(self.env['id'],'console_token') or '')==(key or '')
+                                    and (self.store.secret(self.env['id'],'csrf_token') or '')==(csrf or ''))
+                            if unchanged:
                                 from .console_failures import record
                                 record(self.store, current, DifyError('fresh token rejected', code='refreshed_token_rejected', http_status=401), automatic=True)
-                        raise DifyError('自动登录后的管理令牌仍返回 HTTP 401，已暂停自动登录；未再次登录或重发。请核对原环境权限。',http_status=401,code='refreshed_token_rejected')
+                        if unchanged:
+                            raise DifyError('自动登录后的管理令牌仍返回 HTTP 401，已暂停自动登录；未再次登录或重发。请核对原环境权限。',http_status=401,code='refreshed_token_rejected')
+                        raise DifyError('管理连接或凭据已变化，此旧401响应不可用于当前新连接，当前请求已停止，未暂停自动登录、未重发原操作；请核对当前连接状态。',http_status=401,code='environment_changed')
                     raise DifyError('Dify 管理连接返回 HTTP 401，当前管理凭据不可用。请在 Sierra 的 Dify 环境中重新使用邮箱密码连接；在 Dify 页面登录不会更新此连接。没有自动重新登录或重发本次操作。', http_status=401, code='console_http_error')
                 raise DifyError(f"Dify 返回 HTTP {response.status_code}。请核对所选环境的接口权限、凭据类型及版本。", http_status=response.status_code, code="console_http_error")
             if response.status_code == 204:

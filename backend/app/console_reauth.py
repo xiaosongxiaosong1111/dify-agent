@@ -19,37 +19,48 @@ def available(store,env):
 async def refresh(client,rejected_token):
     from .dify import DifyError
     store=client.store;env=client.env
+    mismatch='管理连接或凭据已变化，当前请求已停止，请核对当前连接状态；未替换凭据、未暂停自动登录或重发原操作。'
     loop=asyncio.get_running_loop();locks=_locks.setdefault(loop,{})
     lock=locks.setdefault((str(store.path.resolve()),env['id']),asyncio.Lock())
     async with lock:
         with store.lock:
             current=store.get('environment',env['id'])
             if not current or any(current.get(k)!=env.get(k) for k in ('base_url','version','connection_revision')):
-                raise DifyError('管理连接已变化，未使用已存登录资料；请读取当前环境。')
+                raise DifyError(mismatch,code='environment_changed')
             if not available(store,current):
                 raise DifyError('管理令牌不可用，且此原环境没有已授权保存的登录资料。请在 Sierra 环境中连接一次并选择加密保存。')
             token=store.secret(env['id'],'console_token')
             if token and token!=rejected_token:
                 return  # Another caller already replaced this credential.
+            csrf=store.secret(env['id'],'csrf_token')
             email,password=store.secret(env['id'],EMAIL),store.secret(env['id'],PASSWORD)
             secret_stamp=hashlib.sha256((email+'\0'+password).encode()).digest()
             stamp=current.copy()
+        def unchanged():
+            # Callers hold store.lock; check source/authorization before credentials.
+            if store.get('environment',env['id'])!=stamp or not available(store,stamp):
+                return False
+            latest_secrets=hashlib.sha256((store.secret(env['id'],EMAIL)+'\0'+store.secret(env['id'],PASSWORD)).encode()).digest()
+            return (latest_secrets==secret_stamp
+                    and store.secret(env['id'],'console_token')==token
+                    and store.secret(env['id'],'csrf_token')==csrf)
         try:
             tokens=await client.login(email,password)
             if await client.login_workspace(tokens)!=stamp[BINDING]['workspace_id']:
                 raise DifyError('新登录的工作空间与保存授权不同，未替换凭据或派发原操作。', code='workspace_mismatch')
         except DifyError as exc:
             from .console_failures import record, error_message, code
-            record(store, stamp, exc, automatic=True)
+            with store.lock:
+                if not unchanged():
+                    raise DifyError(mismatch,code='environment_changed') from None
+                record(store, stamp, exc, automatic=True)
             raise DifyError('自动登录未成功，已暂停此环境的自动登录；没有重试或重发原操作。' + error_message(exc), code=code(exc), http_status=exc.http_status) from None
         finally:
             email=password=''
         with store.lock:
+            if not unchanged():
+                raise DifyError(mismatch,code='environment_changed')
             current=store.get('environment',env['id'])
-            latest_secrets=hashlib.sha256((store.secret(env['id'],EMAIL)+'\0'+store.secret(env['id'],PASSWORD)).encode()).digest()
-            if (current!=stamp or latest_secrets!=secret_stamp
-                    or not available(store,current)):
-                raise DifyError('自动登录期间环境或保存授权变化，未替换管理凭据。')
             current.pop('console_failure_id',None)
             current['console_auth_mode']='email_password'
             current['console_checked_at']=datetime.now(timezone.utc).isoformat()

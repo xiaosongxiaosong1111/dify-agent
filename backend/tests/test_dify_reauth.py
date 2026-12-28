@@ -237,3 +237,86 @@ def test_connection_change_during_workspace_probe_prevents_token_commit(monkeypa
     transport_client(monkeypatch,dify,lambda req:seen.append(req) or httpx.Response(200,json={}))
     with pytest.raises(dify.DifyError):asyncio.run(adapter.import_new('kind: app','demo'))
     assert len(calls)==1 and not seen and store.secret('env','console_token')==expired()
+
+
+def _replace(store,**secrets):
+    store.put_with_secrets('environment','env',store.get('environment','env'),secrets)
+
+
+@pytest.mark.parametrize('variant',['token','csrf','revision','forget','password'])
+@pytest.mark.parametrize('outcome',['ok','fail'])
+def test_stale_auto_login_result_cannot_overwrite_or_freeze_new_connection(monkeypatch,tmp_path,variant,outcome):
+    store,target,adapter=saved(tmp_path);seen=[]
+    async def action(self):
+        if variant=='token':_replace(store,console_token='manual-token',csrf_token='manual-csrf')
+        elif variant=='csrf':_replace(store,csrf_token='manual-csrf')
+        elif variant=='revision':
+            value=store.get('environment','env');value['connection_revision']='r2';store.put('environment','env',value)
+        elif variant=='forget':_replace(store,**{PASSWORD:''})
+        elif variant=='password':store.set_secret('env',PASSWORD,'changed-password')
+        if outcome=='fail':raise dify.DifyError('PRIVATE-login-timeout',code='login_timeout')
+    calls=mock_login(monkeypatch,action)
+    transport_client(monkeypatch,dify,lambda req:seen.append(req) or httpx.Response(200,json={}))
+    with pytest.raises(dify.DifyError) as error:asyncio.run(adapter.import_new('kind: app','demo'))
+    assert len(calls)==1 and not seen and error.value.code=='environment_changed'
+    assert '已暂停' not in str(error.value) and 'PRIVATE' not in str(error.value)
+    env=store.get('environment','env')
+    assert not env.get('console_login_blocked') and not env.get('console_failure_id')
+    assert store.secret('env','console_token')==('manual-token' if variant=='token' else expired())
+    assert store.secret('env','csrf_token')==('manual-csrf' if variant in {'token','csrf'} else 'old-csrf')
+    if variant=='forget':assert not store.has_secret('env',PASSWORD)
+    if variant=='password':assert store.secret('env',PASSWORD)=='changed-password'
+
+
+@pytest.mark.parametrize('method',['GET','POST'])
+@pytest.mark.parametrize('variant',['token','csrf','revision'])
+def test_late_401_from_stale_connection_does_not_freeze_new_one(monkeypatch,tmp_path,method,variant):
+    store,target,adapter=saved(tmp_path);calls=mock_login(monkeypatch);seen=[]
+    def handler(request):
+        seen.append(request);assert request.headers['authorization']=='Bearer new-access'
+        if variant=='token':_replace(store,console_token='manual-token')
+        elif variant=='csrf':_replace(store,csrf_token='manual-csrf')
+        else:
+            value=store.get('environment','env');value['connection_revision']='r2';store.put('environment','env',value)
+        return httpx.Response(401,json={'error':'PRIVATE-BODY'})
+    transport_client(monkeypatch,dify,handler)
+    with pytest.raises(dify.DifyError) as error:asyncio.run(adapter.request(method,'/console/api/check',credential='console_token'))
+    assert len(calls)==1 and len(seen)==1 and error.value.http_status==401
+    assert error.value.code=='environment_changed'
+    assert '已暂停' not in str(error.value) and 'PRIVATE' not in str(error.value)
+    env=store.get('environment','env')
+    assert not env.get('console_login_blocked') and not env.get('console_failure_id')
+
+
+def test_late_401_without_configured_csrf_still_freezes_when_unchanged(monkeypatch,tmp_path):
+    store,target,adapter=saved(tmp_path,'rejected-access');_replace(store,csrf_token='')
+    async def login(self,email,password):return {'console_token':'new-access'}
+    monkeypatch.setattr(dify.DifyClient,'login',login)
+    async def workspace(self,tokens):return 'workspace-test'
+    monkeypatch.setattr(dify.DifyClient,'login_workspace',workspace)
+    seen=[]
+    transport_client(monkeypatch,dify,lambda r:seen.append(r) or httpx.Response(401,json={'error':'PRIVATE'}))
+    with pytest.raises(dify.DifyError) as error:asyncio.run(adapter.request('GET','/console/api/check',credential='console_token'))
+    assert len(seen)==2 and error.value.code=='refreshed_token_rejected'
+    assert store.get('environment','env')['console_login_blocked']
+    assert store.secret('env','console_token')=='new-access' and 'PRIVATE' not in str(error.value)
+
+
+@pytest.mark.parametrize('method',['GET','POST'])
+def test_late_401_rejects_csrf_added_after_request(monkeypatch,tmp_path,method):
+    store,target,adapter=saved(tmp_path);_replace(store,csrf_token='')
+    async def login(self,email,password):return {'console_token':'new-access'}
+    monkeypatch.setattr(dify.DifyClient,'login',login)
+    async def workspace(self,tokens):return 'workspace-test'
+    monkeypatch.setattr(dify.DifyClient,'login_workspace',workspace)
+    seen=[]
+    def handler(request):
+        seen.append(request);assert 'x-csrf-token' not in request.headers
+        _replace(store,csrf_token='added-csrf')
+        return httpx.Response(401,json={'error':'PRIVATE-BODY'})
+    transport_client(monkeypatch,dify,handler)
+    with pytest.raises(dify.DifyError) as error:asyncio.run(adapter.request(method,'/console/api/check',credential='console_token'))
+    assert len(seen)==1 and error.value.code=='environment_changed'
+    assert '已暂停' not in str(error.value) and 'PRIVATE' not in str(error.value)
+    env=store.get('environment','env')
+    assert not env.get('console_login_blocked') and not env.get('console_failure_id')
