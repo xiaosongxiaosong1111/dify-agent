@@ -304,7 +304,7 @@ def preview(record, generated, revision, choices=None,parallel_reviews=None,loop
         if validation['valid'] and not result.get('unresolved'):
             from .agent_environment_mapping import source_summary
             result['agent_mapping_source']=source_summary(root)
-    token=digest({'revision':revision,'reference_id':record['id'],'base':record['base'],'current':record['current'],'generated':proposal,'parallel_reviews':parallel_reviews or {},'loop_reviews':loop_reviews or {}})
+    token=digest({'revision':revision,'reference_id':record['id'],'base':record['base'],'current':record['current'],'generated':proposal,'choices':choices or {},'document':digest(root),'parallel_reviews':parallel_reviews or {},'loop_reviews':loop_reviews or {}})
     from .parallel_preservation import candidates
     from .preserved_loop import candidates as loop_candidates
     result.update(loop_candidates=[] if record['mode']=='agent' else loop_candidates(root),loop_reviews=copy.deepcopy(loop_reviews or {}),document_token=digest(root),parallel_candidates=[] if record['mode']=='agent' else candidates(root),parallel_reviews=copy.deepcopy(parallel_reviews or {}))

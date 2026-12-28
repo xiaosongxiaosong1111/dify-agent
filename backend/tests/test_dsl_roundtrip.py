@@ -44,7 +44,10 @@ def capture(client,task,root):
 
 
 def apply(client,task,choices=None):
-    preview=client.get(f"/api/tasks/{task['id']}/dsl-merge");assert preview.status_code==200,preview.text
+    if choices:
+        preview=client.post(f"/api/tasks/{task['id']}/dsl-merge/preview",json={'revision':task['revision'],'choices':choices});assert preview.status_code==200,preview.text
+    else:
+        preview=client.get(f"/api/tasks/{task['id']}/dsl-merge");assert preview.status_code==200,preview.text
     p=preview.json()
     result=client.post(f"/api/tasks/{task['id']}/dsl-merge/apply",json={'revision':task['revision'],'reference_id':p['reference_id'],'merge_token':p['merge_token'],'choices':choices or {}})
     return result,p
@@ -75,6 +78,86 @@ def test_same_code_conflict_requires_choice_and_preview_matches_final_file(clien
     preview=client.post(f"/api/tasks/{task['id']}/dsl-merge/preview",json={'revision':captured['revision'],'choices':{path:pick}}).json()
     assert preview['unresolved']==0 and ('upper()' if pick=='current' else 'lower()') in preview['content']
     result,p=apply(client,captured,{path:pick});assert result.status_code==200,result.text
+
+
+def two_conflicts(client):
+    task,root=prepared(client);current=changed(root)
+    code=next(n for n in current['workflow']['graph']['nodes'] if n['id']=='code');code['data']['title']='草稿标题'
+    captured=capture(client,task,current)
+    plan=copy.deepcopy(captured['workflow_plan'])
+    node=next(n for n in plan['nodes'] if n['id']=='code')
+    node['config']['code']=CODE.replace('strip()','strip().lower()');node['title']='生成标题'
+    response=client.post(f"/api/tasks/{task['id']}/plan",json={'revision':captured['revision'],'plan':plan});assert response.status_code==200,response.text
+    task=response.json()
+    preview=client.get(f"/api/tasks/{task['id']}/dsl-merge").json()
+    assert preview['unresolved']==2
+    paths={row['path'] for row in preview['conflicts']}
+    code_path=next(path for path in paths if path.endswith('/data/code'))
+    title_path=next(path for path in paths if path.endswith('/data/title'))
+    return task,code_path,title_path
+
+
+def select_preview(client,task,choices):
+    response=client.post(f"/api/tasks/{task['id']}/dsl-merge/preview",json={'revision':task['revision'],'choices':choices})
+    assert response.status_code==200,response.text
+    return response.json()
+
+
+@pytest.mark.parametrize('pick',['current','generated'])
+def test_mismatched_selected_preview_token_rejected_then_correct_token_applies(client,pick):
+    task,code_path,title_path=two_conflicts(client)
+    paths=(code_path,title_path)
+    choices={path:pick for path in paths}
+    other={path:('generated' if pick=='current' else 'current') for path in paths}
+    no_choice=client.get(f"/api/tasks/{task['id']}/dsl-merge").json()
+    right=select_preview(client,task,choices)
+    wrong=select_preview(client,task,other)
+    expected='upper()' if pick=='current' else 'lower()'
+    unexpected='lower()' if pick=='current' else 'upper()'
+    assert right['unresolved']==0 and expected in right['content'] and unexpected not in right['content']
+    assert wrong['document_token']!=right['document_token'] and wrong['merge_token']!=right['merge_token']
+    assert right['merge_token']!=no_choice['merge_token']
+    if pick=='current':assert right['document_token']==no_choice['document_token']
+    before=copy.deepcopy(main.get_task(task['id']))
+    reference_before=copy.deepcopy(main.store.get('dsl_reference',task['dsl_reference']['id']))
+    wrong_response=client.post(f"/api/tasks/{task['id']}/dsl-merge/apply",json={'revision':task['revision'],'reference_id':wrong['reference_id'],'merge_token':wrong['merge_token'],'choices':choices})
+    assert wrong_response.status_code==409,wrong_response.text
+    if pick=='current':
+        default_response=client.post(f"/api/tasks/{task['id']}/dsl-merge/apply",json={'revision':task['revision'],'reference_id':no_choice['reference_id'],'merge_token':no_choice['merge_token'],'choices':choices})
+        assert default_response.status_code==409,default_response.text
+    assert main.get_task(task['id'])==before
+    assert main.store.get('dsl_reference',task['dsl_reference']['id'])==reference_before
+    assert not list((main.DATA_ROOT/task['id']).glob('preserved-*.yaml'))
+    result=client.post(f"/api/tasks/{task['id']}/dsl-merge/apply",json={'revision':task['revision'],'reference_id':right['reference_id'],'merge_token':right['merge_token'],'choices':choices})
+    assert result.status_code==200,result.text
+    merged=result.json()
+    assert merged['revision']==task['revision']+1 and not merged['requirements_confirmed'] and not merged['configuration_confirmed']
+    assert merged['dsl_overlay']['choices']==choices
+    stored=(main.DATA_ROOT/task['id']/merged['dsl_overlay']['filename']).read_text(encoding='utf-8')
+    assert digest(parse(stored,'workflow'))==digest(parse(right['content'],'workflow'))
+    assert expected in stored and unexpected not in stored
+
+
+def test_partial_explicit_choices_remain_unresolved_and_reordered_choices_are_equivalent(client):
+    task,code_path,title_path=two_conflicts(client)
+    no_choice=client.get(f"/api/tasks/{task['id']}/dsl-merge").json()
+    empty=select_preview(client,task,{})
+    assert empty['merge_token']==no_choice['merge_token'] and empty['document_token']==no_choice['document_token']
+    partial=select_preview(client,task,{code_path:'current'})
+    assert partial['unresolved']==1
+    before=copy.deepcopy(main.get_task(task['id']))
+    rejected=client.post(f"/api/tasks/{task['id']}/dsl-merge/apply",json={'revision':task['revision'],'reference_id':partial['reference_id'],'merge_token':partial['merge_token'],'choices':{code_path:'current'}})
+    assert rejected.status_code==422,rejected.text
+    assert main.get_task(task['id'])==before
+    assert not list((main.DATA_ROOT/task['id']).glob('preserved-*.yaml'))
+    first=select_preview(client,task,{code_path:'current',title_path:'generated'})
+    second=select_preview(client,task,{title_path:'generated',code_path:'current'})
+    assert first['merge_token']==second['merge_token'] and first['content']==second['content'] and first['unresolved']==0
+    assert first['merge_token']!=partial['merge_token'] and first['merge_token']!=no_choice['merge_token']
+    result=client.post(f"/api/tasks/{task['id']}/dsl-merge/apply",json={'revision':task['revision'],'reference_id':second['reference_id'],'merge_token':second['merge_token'],'choices':{code_path:'current',title_path:'generated'}})
+    assert result.status_code==200,result.text
+    stored=(main.DATA_ROOT/task['id']/result.json()['dsl_overlay']['filename']).read_text(encoding='utf-8')
+    assert digest(parse(stored,'workflow'))==digest(parse(first['content'],'workflow'))
 
 
 def test_editing_after_approval_blocks_silent_drop_or_old_overlay(client):
