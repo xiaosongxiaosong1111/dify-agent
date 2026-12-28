@@ -126,6 +126,37 @@ def validate_review(task,review):
     return {'valid':not errors,'errors':list(dict.fromkeys(errors))}
 
 
+def validate_model_sources(review,sent_sources):
+    if not isinstance(sent_sources,list):
+        return {'valid':False,'errors':['未能核实本次发送给模型的来源节选，模型引文未通过核对。']}
+    sent={}
+    for snippet in sent_sources:
+        if not isinstance(snippet,dict):continue
+        kind,sid,text=snippet.get('kind'),snippet.get('id'),snippet.get('text')
+        if isinstance(kind,str) and isinstance(sid,str) and isinstance(text,str):sent[(kind,sid)]=text
+    rows=review.get('conflicts') if isinstance(review,dict) else None
+    if not isinstance(rows,list):return {'valid':False,'errors':['冲突清单结构无效，无法核对模型引文。']}
+    errors=[]
+    for index,row in enumerate(rows,1):
+        if not isinstance(row,dict) or not isinstance(row.get('sources'),list):continue
+        for ref in row['sources']:
+            if not isinstance(ref,dict) or not all(isinstance(ref.get(k),str) for k in ('kind','id','quote')):continue
+            key=(ref['kind'],ref['id']);excerpt=sent.get(key)
+            if excerpt is None:
+                errors.append(f'冲突 {index} 的来源（{ref["kind"]} {ref["id"]}）未包含在本次发送给模型的来源节选中，不能引用。')
+            elif ref['quote'] not in excerpt:
+                errors.append(f'冲突 {index} 的来源（{ref["kind"]} {ref["id"]}）引文不在本次发送给模型的来源节选内，不能引用被截断、跨边界或未发送的内容。')
+    return {'valid':not errors,'errors':list(dict.fromkeys(errors))}
+
+
+def validate_model_review(task,review,sent_sources):
+    checked=validate_review(task,review)
+    if not checked['valid']:return checked
+    checked=validate_model_sources(review,sent_sources)
+    if not checked['valid']:checked['local_conflict_source_diagnostic']=True
+    return checked
+
+
 def summary(task):
     record=task.get('conflict_review');enabled=bool(task.get('conflict_enabled') or record)
     review=(record or {}).get('review');stale=bool(record and record.get('context_digest')!=digest(context(task)))
@@ -149,8 +180,9 @@ def require_ready(task):
 class ConflictManager:
     def __init__(self,host):self.h=host
 
-    def save(self,task,review,origin):
-        h=self.h;checked=validate_review(task,review)
+    def save(self,task,review,origin,model_sources=None):
+        h=self.h
+        checked=validate_model_review(task,review,model_sources) if origin=='model' else validate_review(task,review)
         if not checked['valid']:raise HTTPException(422,'冲突检查失败：'+'；'.join(checked['errors']))
         h.invalidate(task,'冲突清单保存前记录')
         task['conflict_enabled']=True
@@ -225,14 +257,20 @@ class ConflictManager:
         async def generate(item_id:str,payload:Revision):
             from .bounded_suggestions import suggest
             import json
+            sent={'sources':None}
             def messages(task):
                 available=sources(task);ordered=sorted(available,key=lambda k:k[0]=='version');snippets=[];remaining=24000
                 for kind,sid in ordered:
                     text=available[(kind,sid)];excerpt=text[:min(6000,remaining)];remaining-=len(excerpt)
                     if excerpt:snippets.append({'kind':kind,'id':sid,'text':excerpt,'excerpt_truncated':len(excerpt)<len(text)})
                 if not snippets:raise HTTPException(422,'请先提供需求或可解析资料，不能对空内容声称已检查。')
+                sent['sources']=copy.deepcopy(snippets)
                 prompt=load_contract(h.PROJECT_ROOT,'conflict-contract.md')
                 known=[{'id':r['id'],'title':r['title'],'source_refs':[{'kind':s['kind'],'id':s['id']} for s in r['sources']]} for r in (task.get('conflict_review') or {}).get('review',{}).get('conflicts',[])]
                 decisions=[{'conflict_id':d['conflict']['id'],'title':d['conflict']['title'],'option_id':d['selected_option']['id'],'label':d['selected_option']['label'],'result_revision':d['result_revision']} for d in task.get('conflict_decisions',[])[-10:]]
                 return [{'role':'system','content':prompt},{'role':'user','content':json.dumps({'app_type':task['app_type'],'requirements':task['requirements'],'sources':snippets,'known_conflicts':known,'prior_decisions':decisions},ensure_ascii=False)}]
-            return await suggest(h,item_id,payload.revision,'conflicts',messages,validate_review,lambda t,r:self.save(t,r,'model'))
+            def validate(task,review):
+                return validate_model_review(task,review,sent['sources'])
+            def apply(task,review):
+                return self.save(task,review,'model',sent['sources'])
+            return await suggest(h,item_id,payload.revision,'conflicts',messages,validate,apply)

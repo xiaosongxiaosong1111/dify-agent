@@ -432,6 +432,9 @@ async def draft_plan(task, provider, messages, settings, operation, invoke, vali
                 stop('invalid_plan_format', '模型JSON含重复字段，无法无歧义选择其含义；这是候选格式错误，不是新的业务选择。原响应、诊断和用量已保留，未合并、覆盖、采纳或追加模型修复调用。请明确整理无重复字段的新草稿后重新核对，原已确认方案不变。')
             if _only_boolean_literal_format_errors(candidate, errors):
                 stop("invalid_plan_format", '模型候选的条件布尔值使用了JSON字符串"true"／"false"，不符合布尔类型契约。这是候选格式错误，不是新的业务选择；原候选与诊断已保留，未自动转换、采纳或追加模型调用。请在新草稿中明确更正类型后重新核对，原已确认方案不变。')
+            if not parse_failed and operation.get("kind") == "conflicts" and isinstance(result, dict) and result.get("local_conflict_source_diagnostic") is True:
+                detail = errors[0] if errors and isinstance(errors[0], str) else "模型引文不在本次发送给模型的来源节选范围内。"
+                stop("needs_decision", f"模型引文未通过本次发送来源节选的逐字核对：{detail} 请缩减或拆分过长资料后重新生成，或由人工核对全文并保存冲突检查；本次候选未写入冲突清单，原有裁定保留。")
             stop("needs_decision", "此问题涉及图结构、资源、业务配置或不支持的语法修复，需要人工确认；明确的单个语句头冒号由本机修复，其余保留候选，不自动修改已确认方案或追加模型修复请求。")
         if attempt["cost_basis"] == "reserved_unknown_usage":
             stop("usage_unknown", "供应商没有返回可用的费用用量，本次按预留估算记录；请核对后再继续，不自动追加调用。")

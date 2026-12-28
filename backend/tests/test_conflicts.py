@@ -414,3 +414,165 @@ def test_at08_model_recommendation_keeps_facts_unresolved_until_user_decides(cli
  assert selected['conflict_decisions'][-1]['selected_option']['id']=='A'
  assert selected['materials']==task['materials'] and not summary(selected)['confirmed']
  assert not selected['artifact'] and not selected['dify_app_id'] and not selected['runs']
+
+
+def upload_conflict_text(client,task,name,text):
+ response=client.post(f"/api/tasks/{task['id']}/materials",files={'file':(name,text.encode('utf-8'),'text/markdown')})
+ assert response.status_code==200,response.text
+ updated=response.json();material=updated['materials'][-1]
+ assert material['status']=='parsed' and material['name']==name and material['text']==text
+ return updated,material
+
+
+def configure_conflict_model(client,task,output,monkeypatch):
+ response=client.post('/api/providers',json={'name':'隔离冲突引文模型','provider':'openai-compatible','base_url':'https://model.invalid/v1','model':'fixture-model','api_key':'fixture-only','pricing':{'input_per_million_usd':1,'output_per_million_usd':1}})
+ assert response.status_code==201,response.text
+ provider=response.json()
+ task=client.patch(f"/api/tasks/{task['id']}",json={'configuration':{'assistant_provider_id':provider['id']}}).json()
+ calls=[]
+ async def model(*args,**kwargs):
+  calls.append(copy.deepcopy(args[2]))
+  return json.dumps(output,ensure_ascii=False),{'prompt_tokens':50,'completion_tokens':80}
+ monkeypatch.setattr(main,'call_model',model)
+ return task,calls
+
+
+def conflict_with_sources(task,refs):
+ candidate=review(task);candidate['conflicts'][0]['sources']=refs
+ return candidate
+
+
+@pytest.mark.parametrize('case',['after_truncation','cross_boundary'])
+def test_model_conflict_quote_must_be_inside_sent_excerpt(client,monkeypatch,case):
+ task=prepared(client)
+ if case=='after_truncation':
+  text='前段事实。'+'甲'*6000+'尾部事实。';quote='尾部事实。'
+ else:
+  text='甲'*5995+'乙'*50;quote=text[5990:6010]
+ task,material=upload_conflict_text(client,task,'长资料.md',text)
+ candidate=conflict_with_sources(task,[
+  {'kind':'requirement','id':'rules','quote':task['requirements']['rules']},
+  {'kind':'material','id':material['id'],'quote':quote},
+ ])
+ assert validate_review(task,candidate)['valid']
+ task,calls=configure_conflict_model(client,task,candidate,monkeypatch)
+ response=client.post(f"/api/tasks/{task['id']}/conflicts/generate",json={'revision':task['revision']})
+ assert response.status_code==422 and len(calls)==1
+ prompt=json.loads(calls[0][-1]['content'])
+ snippet=next(s for s in prompt['sources'] if s['kind']=='material' and s['id']==material['id'])
+ assert snippet['excerpt_truncated'] and quote not in snippet['text']
+ assert '冲突 1' in response.text and material['id'] in response.text and '引文不在本次发送给模型的来源节选内' in response.text and quote not in response.text
+ current=main.get_task(task['id'])
+ assert not current.get('conflict_review') and not current.get('conflict_decisions')
+ assert current['requirements']==task['requirements']
+
+
+def test_manual_conflict_review_still_uses_full_source_text(client):
+ task=prepared(client)
+ text='前段事实。'+'甲'*6000+'尾部事实。'
+ task,material=upload_conflict_text(client,task,'长资料.md',text)
+ candidate=conflict_with_sources(task,[
+  {'kind':'requirement','id':'rules','quote':task['requirements']['rules']},
+  {'kind':'material','id':material['id'],'quote':'尾部事实。'},
+ ])
+ response=save(client,task,candidate)
+ assert response.status_code==200,response.text
+ saved=response.json()
+ assert saved['conflict_review']['source']=='manual' and saved['conflict_review']['review']==candidate
+
+
+def test_model_conflict_quotes_within_excerpt_remain_allowed_for_same_material(client,monkeypatch):
+ task=prepared(client)
+ text='前段一。前段二。'+'甲'*7000
+ task,material=upload_conflict_text(client,task,'长资料.md',text)
+ candidate=conflict_with_sources(task,[
+  {'kind':'requirement','id':'rules','quote':task['requirements']['rules']},
+  {'kind':'material','id':material['id'],'quote':'前段一。'},
+  {'kind':'material','id':material['id'],'quote':'前段二。'},
+ ])
+ assert validate_review(task,candidate)['valid']
+ task,calls=configure_conflict_model(client,task,candidate,monkeypatch)
+ response=client.post(f"/api/tasks/{task['id']}/conflicts/generate",json={'revision':task['revision']})
+ assert response.status_code==200,response.text
+ proposed=response.json()
+ assert proposed['conflict_review']['source']=='model' and proposed['conflict_review']['review']==candidate
+ prompt=json.loads(calls[0][-1]['content'])
+ snippet=next(s for s in prompt['sources'] if s['kind']=='material' and s['id']==material['id'])
+ assert snippet['excerpt_truncated'] and '前段一。前段二。' in snippet['text']
+
+
+def test_model_conflict_omitted_source_after_24k_budget_is_rejected(client,monkeypatch):
+ task=prepared(client)
+ for index in range(4):
+  task,_=upload_conflict_text(client,task,f'长资料{index}.md','填'*6000)
+ task,target=upload_conflict_text(client,task,'遗漏资料.md','遗漏事实。'+'乙'*6500)
+ candidate=conflict_with_sources(task,[
+  {'kind':'requirement','id':'rules','quote':task['requirements']['rules']},
+  {'kind':'material','id':target['id'],'quote':'遗漏事实。'},
+ ])
+ assert validate_review(task,candidate)['valid']
+ task,calls=configure_conflict_model(client,task,candidate,monkeypatch)
+ response=client.post(f"/api/tasks/{task['id']}/conflicts/generate",json={'revision':task['revision']})
+ assert response.status_code==422 and len(calls)==1
+ prompt=json.loads(calls[0][-1]['content'])
+ assert ('material',target['id']) not in {(s['kind'],s['id']) for s in prompt['sources']}
+ assert '冲突 1' in response.text and target['id'] in response.text and '未包含在本次发送给模型的来源节选中' in response.text and '遗漏事实。' not in response.text
+ current=main.get_task(task['id'])
+ assert not current.get('conflict_review') and not current.get('conflict_decisions')
+ assert current['requirements']==task['requirements']
+
+
+def test_model_conflict_same_name_different_id_mismatch_is_rejected(client,monkeypatch):
+ task=prepared(client)
+ quote='前段事实。';pair=quote+'甲'*1000
+ requirements_size=sum(len(value) for value in task['requirements'].values() if isinstance(value,str) and value.strip())
+ filler_size=24000-requirements_size-len(pair)
+ assert filler_size>0
+ for index in range(4):
+  size=min(6000,filler_size)
+  if size<=0:break
+  task,_=upload_conflict_text(client,task,f'填充{index}.md','填'*size)
+  filler_size-=size
+ assert filler_size==0
+ task,first=upload_conflict_text(client,task,'同名政策.md',pair)
+ task,second=upload_conflict_text(client,task,'同名政策.md',pair)
+ assert first['name']==second['name']=='同名政策.md' and first['id']!=second['id']
+ candidate=conflict_with_sources(task,[
+  {'kind':'requirement','id':'rules','quote':task['requirements']['rules']},
+  {'kind':'material','id':second['id'],'quote':quote},
+ ])
+ assert validate_review(task,candidate)['valid']
+ task,calls=configure_conflict_model(client,task,candidate,monkeypatch)
+ response=client.post(f"/api/tasks/{task['id']}/conflicts/generate",json={'revision':task['revision']})
+ assert response.status_code==422 and len(calls)==1
+ prompt=json.loads(calls[0][-1]['content'])
+ sent={(s['kind'],s['id']):s for s in prompt['sources']}
+ assert ('material',first['id']) in sent and quote in sent[('material',first['id'])]['text']
+ assert ('material',second['id']) not in sent
+ assert '冲突 1' in response.text and second['id'] in response.text and '未包含在本次发送给模型的来源节选中' in response.text and quote not in response.text
+ current=main.get_task(task['id'])
+ assert not current.get('conflict_review') and not current.get('conflict_decisions')
+ assert current['requirements']==task['requirements']
+
+
+def test_rejected_model_conflict_review_keeps_existing_decisions(client,monkeypatch):
+ task=prepared(client)
+ text='前段事实。'+'甲'*6000+'尾部事实。'
+ task,material=upload_conflict_text(client,task,'长资料.md',text)
+ manual=conflict_with_sources(task,[
+  {'kind':'requirement','id':'rules','quote':task['requirements']['rules']},
+  {'kind':'material','id':material['id'],'quote':'尾部事实。'},
+ ])
+ saved=save(client,task,manual);assert saved.status_code==200,saved.text
+ chosen=choose(client,saved.json()).json()
+ assert len(chosen['conflict_decisions'])==1
+ before_review=copy.deepcopy(chosen['conflict_review'])
+ before_decisions=copy.deepcopy(chosen['conflict_decisions'])
+ before_requirements=copy.deepcopy(chosen['requirements'])
+ task,calls=configure_conflict_model(client,chosen,copy.deepcopy(manual),monkeypatch)
+ response=client.post(f"/api/tasks/{task['id']}/conflicts/generate",json={'revision':task['revision']})
+ assert response.status_code==422 and len(calls)==1
+ current=main.get_task(task['id'])
+ assert current['conflict_decisions']==before_decisions
+ assert current['conflict_review']==before_review
+ assert current['requirements']==before_requirements
