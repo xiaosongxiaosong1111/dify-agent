@@ -192,7 +192,7 @@ class ConflictManager:
     def register(self):
         h=self.h
         @h.app.get('/api/tasks/{item_id}/conflicts')
-        def get_conflicts(item_id:str):return summary(h.get_task(item_id))
+        def get_conflicts(item_id:str):return {'task_id':item_id,**summary(h.get_task(item_id))}
 
         @h.app.post('/api/tasks/{item_id}/conflicts')
         def save_conflicts(item_id:str,payload:ReviewRequest):

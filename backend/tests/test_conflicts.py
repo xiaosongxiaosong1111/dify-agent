@@ -576,3 +576,14 @@ def test_rejected_model_conflict_review_keeps_existing_decisions(client,monkeypa
  assert current['conflict_decisions']==before_decisions
  assert current['conflict_review']==before_review
  assert current['requirements']==before_requirements
+
+
+def test_conflicts_get_carries_task_id_without_changing_summary_fields(client):
+ task=prepared(client)
+ value=save(client,task,review(task)).json()
+ response=client.get(f"/api/tasks/{task['id']}/conflicts")
+ assert response.status_code==200,response.text
+ body=response.json();expected=summary(main.get_task(task['id']))
+ assert body['task_id']==task['id'] and body['revision']==value['revision']
+ assert {key:item for key,item in body.items() if key!='task_id'}==expected
+ assert body['record']['review']['conflicts'][0]['id']=='C1'
