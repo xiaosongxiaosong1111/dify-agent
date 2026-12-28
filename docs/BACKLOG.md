@@ -801,4 +801,6 @@
 
 | 436 | 检索为空与资料不足的分流规划示例 | 补431候选遗漏的独立空检索模板指引，隔离核对空结果不经过回答LLM、两处文字与编译连线、技术失败单独处理。 | deepseek实施 / codex验收 | done | 源a3dc283c4594a4601374f3db17874d1861b89e60。DeepSeek 7fbeea8e实施返工，Root定向 empty_retrieval_guidance436、node_guidance、node_guidance_contracts、extraction_guidance434、single_chatflow_delivery435 共67过。空列表不进回答模型，非列表报错，两版固定回复边界和编译连线核对通过。未派发真实调用。 |
 
-| 437 | 在普通售后页面用单次模式完成三步与双版下载 | 需明确改授431未派发五次中的三次和原预算内估算，原版、消息、修改版各一次，不建资源或调用Dify。 | codex正常页面验收 / deepseek必要返工 | need-user | 仅方案 docs/single-chatflow437-plan-20261214.md，未消费。旧431保持停止，余两次不借用。 |
+| 437 | 普通售后页面单次规划及两版下载 | 按 bb3a7f4 方案和直接批准执行，最多三次。 | codex正常页面验收 | blocked | 原版一次 HTTP 422，失败口缺边、FAQ 断开、模板状态类型不符。12 月 28 日核实仅一笔新增结算 0.013648332 USD，r8 保持，未改版、未下载、未调用 Dify。旧记录及余量封存，不重放。见 normal-user437-result-20261228.md。 |
+
+| 438 | 流程草稿中补接缺失的条件出口 | FR24/26/35。根层条件明确选择已有目标、预览、只写未保存草稿，保留其余原文，防陈旧覆盖及错误连线。 | deepseek实施 / codex验收 | pending | 仅公开合成图，原任务与旧候选不改。 |
