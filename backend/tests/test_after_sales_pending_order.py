@@ -99,6 +99,38 @@ def test_malformed_extracted_order_registers_wait_then_valid_followup_bypasses_c
     assert answer=='【模拟订单查询，非真实订单】合成样例：已发货。' and 'intent' not in seen
     assert seen.count('order_lookup')==1 and not pending(s)
 
+
+def test_waiting_followup_rejects_replacement_or_case_change_then_valid_completes_once():
+    p=graph();s=state(p);ask(p,s);assert pending(s)
+    answer,seen=turn(p,'DEMO-001',s,order_no='DEMO-002',forbid_classifier=True)
+    assert answer==inputs()['missing_order_reply'] and 'order_lookup' not in seen and pending(s)
+    answer,seen=turn(p,'demo-001',s,order_no='DEMO-001',forbid_classifier=True)
+    assert answer==inputs()['missing_order_reply'] and 'order_lookup' not in seen and pending(s)
+    answer,seen=turn(p,'DEMO-001',s,order_no='DEMO-001',forbid_classifier=True)
+    assert answer=='【模拟订单查询，非真实订单】合成样例：已发货。' and seen.count('order_lookup')==1 and not pending(s)
+
+
+@pytest.mark.parametrize('query,order_no',[
+    ('我想查询订单','DEMO-001'),('查询demo-001','DEMO-001'),('查询XDEMO-001','DEMO-001'),
+    ('查询DEMO-0012','DEMO-001'),('查询DEMO-001-2','DEMO-001'),('查询DEMO-001','DEMO'),
+    ('查询DEMO-001','EMO-001')])
+def test_non_followup_fabricated_case_changed_or_embedded_order_never_queries(query,order_no):
+    p=graph();s=state(p);answer,seen=turn(p,query,s,category='order',order_no=order_no)
+    assert answer==inputs()['missing_order_reply'] and 'order_lookup' not in seen and pending(s)
+
+
+@pytest.mark.parametrize('query',['查询订单DEMO-001。','查 DEMO-001','订单号：DEMO-001，请查',
+    '查询DEMO-001订单','DEMO-001和DEMO-001'])
+def test_exact_literal_evidence_with_chinese_boundaries_and_punctuation_queries_once(query):
+    p=graph();s=state(p);answer,seen=turn(p,query,s,category='order',order_no='DEMO-001')
+    assert answer=='【模拟订单查询，非真实订单】合成样例：已发货。' and seen.count('order_lookup')==1 and not pending(s)
+
+
+def test_valid_literal_unknown_order_queries_once_without_marking_found():
+    p=graph();s=state(p);answer,seen=turn(p,'查询UNLISTED-DEMO',s,category='order',order_no='UNLISTED-DEMO')
+    assert answer.startswith('【模拟订单查询，非真实订单】') and '合成样例中没有该订单' in answer
+    assert seen.count('order_lookup')==1 and not pending(s)
+
 def test_native_boolean_declarations_and_unique_writers_roundtrip():
     p=graph();before=copy.deepcopy(p);text,checked=compile_workflow_plan({**context(),'workflow_plan':p});assert checked['valid']
     native=yaml.safe_load(text);rows=native['workflow']['conversation_variables']

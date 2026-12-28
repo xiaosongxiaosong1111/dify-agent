@@ -10,7 +10,9 @@ def graph():return json.loads(prepare(context(),inputs())[0])
 
 def walk(plan,success,order_no,queries,state=None):
     """Execute only the repository-owned public order branch after extraction."""
-    nodes={n['id']:n for n in plan['nodes']};values={'extract_order':{'__is_success':success,'order_no':order_no}}
+    nodes={n['id']:n for n in plan['nodes']}
+    query='查询订单'+order_no if isinstance(order_no,str) else '查询订单'
+    values={'extract_order':{'__is_success':success,'order_no':order_no},'sys':{'query':query}}
     values['conversation']=state if state is not None else {r['name']:r['initial_value'] for r in plan.get('conversation_variables',[])}
     if 'order_followup' in nodes:
         scope={};exec(nodes['order_followup']['config']['code'],scope)
@@ -90,3 +92,41 @@ def test_extraction_guard_is_unchanged_and_business_check_is_separate():
         {'variable_selector':['extract_order','__is_success'],'varType':'number','comparison_operator':'=','value':'1'}]}]
     assert any(e['source']=='check_order' and e['source_handle']=='extracted' and e['target']=='validate_order' for e in plan['edges'])
     assert not any(e['source']=='check_order' and e['target']=='order_lookup' for e in plan['edges'])
+    assert nodes['validate_order']['config']['variables']==[
+        {'variable':'order_no','value_selector':['extract_order','order_no']},
+        {'variable':'query','value_selector':['sys','query']},
+        {'variable':'is_followup','value_selector':['order_followup','is_followup']}]
+
+
+def order_check():
+    plan=graph();cfg=next(n for n in plan['nodes'] if n['id']=='validate_order')['config']
+    scope={};exec(cfg['code'],scope);return scope['main']
+
+
+@pytest.mark.parametrize('order_no,query,is_followup',[
+    ('DEMO-001','查询订单DEMO-001。',False),('DEMO-001','查 DEMO-001',False),
+    ('DEMO-001','订单号：DEMO-001，请查',False),('DEMO-001','查询DEMO-001订单',False),
+    ('DEMO-001','DEMO-001和DEMO-001',False),('A','查 A',False),
+    ('A'*64,'单号'+'A'*64+'结束',False),('UNLISTED-DEMO','查询UNLISTED-DEMO',False),
+    (' DEMO-001 ','DEMO-001',True),('DEMO-001',' DEMO-001 ',True)])
+def test_order_check_accepts_valid_format_and_exact_literal_evidence(order_no,query,is_followup):
+    assert order_check()(order_no,query,is_followup)=={'has_order':True}
+
+
+@pytest.mark.parametrize('order_no,query,is_followup',[
+    ('DEMO-001','我想查询订单',False),('DEMO-001','查询demo-001',False),
+    ('DEMO-001','查询XDEMO-001',False),('DEMO-001','查询DEMO-0012',False),
+    ('DEMO-001','查询DEMO-001-2',False),('DEMO','查询DEMO-001',False),
+    ('EMO-001','查询DEMO-001',False),('DEMO-001','DEMO-002',True),
+    ('DEMO-001','demo-001',True),('DEMO-001','DEMO-001 1',True),
+    ('A B','查询A B',False),('-BAD','查 -BAD',False),('A'*65,'查询'+'A'*65,False)])
+def test_order_check_rejects_missing_case_changed_or_embedded_evidence(order_no,query,is_followup):
+    assert order_check()(order_no,query,is_followup)=={'has_order':False}
+
+
+@pytest.mark.parametrize('order_no,query,is_followup',[
+    (None,'查询DEMO-001',False),(7,'查询DEMO-001',False),({},'查询DEMO-001',False),
+    ('DEMO-001',None,False),('DEMO-001',7,False),
+    ('DEMO-001','DEMO-001',0),('DEMO-001','DEMO-001','false'),('DEMO-001','DEMO-001',None)])
+def test_order_check_keeps_type_errors_technical(order_no,query,is_followup):
+    with pytest.raises(ValueError):order_check()(order_no,query,is_followup)
