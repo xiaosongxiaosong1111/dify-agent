@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {analyzeMissingBranches,panelIdentifier,planMissingEdge,type MissingBranchCandidate,type MissingBranchDraft,type MissingBranchTarget,type MissingEdgeResult} from './missingBranch';
+import {analyzeMissingBranches,panelIdentifier,planMissingEdge,type ExtractionRouteWarning,type MissingBranchCandidate,type MissingBranchDraft,type MissingBranchTarget,type MissingEdgeResult} from './missingBranch';
 type Props={taskId:string;revision:number;appType:string;text:string;disabled:boolean;onAdopt:(draft:MissingBranchDraft)=>boolean};
 type Choice={stamp:string;key:string;target:string};
 const keyOf=(candidate:{source:string;handle:string})=>JSON.stringify([candidate.source,candidate.handle]);
@@ -22,7 +22,24 @@ export default function MissingBranchPanel({taskId,revision,appType,text,disable
   if(!analysis.limited)return null;
   return <section className="missing-branch-panel configuration-proposal"><div className="listhead"><b>补接条件出口</b><small>本机草稿</small></div><p className="callout amber" role="status">{analysis.error}可继续用高级 JSON 编辑，并由后台静态检查核对。</p></section>;
  }
- if(analysis.candidates.length===0)return null;
+ const renderWarnings=(warnings:ExtractionRouteWarning[],note:string,previewLabel?:string)=>{
+  if(!warnings.length&&!note)return null;
+  return <div className="callout amber" role="status">
+   <b>{previewLabel?`补接预览：${previewLabel}（尚未写入草稿）`:'提取失败路径复核'}</b>
+   {warnings.map((warning,index)=><div key={index}>
+    <p>提取器：{panelIdentifier(warning.extractorId)} · 检查条件：{panelIdentifier(warning.condition.variable_selector[0])}.__is_success（{warning.condition.varType}）= "{warning.condition.value}"（单 case、and、单条件；成功出口「{panelIdentifier(warning.successCaseId)}」）</p>
+    <p>失败出口：{panelIdentifier(warning.falseExit.source)}（false）→ {panelIdentifier(warning.falseExit.target)}</p>
+    <p>示例路径：<code>{warning.pathText}</code></p>
+    <p>知识检索节点：{panelIdentifier(warning.knowledgeNodeId)} · {warning.reachabilityLabel}</p>
+   </div>)}
+   {note&&<p>{note}</p>}
+   <p className="hint">参数提取技术失败只说明提取或校验未成功，不能证明用户是 FAQ 或其他业务意图；请核对正常意图分支与失败处理。这里只读提示，不判定业务无效，也不会自动改图或阻止当前操作。</p>
+  </div>;
+ };
+ if(analysis.candidates.length===0){
+  if(!analysis.warnings.length&&!analysis.warningNote)return null;
+  return <section className="missing-branch-panel configuration-proposal"><div className="listhead"><b>流程草稿提示</b><small>只读</small></div>{renderWarnings(analysis.warnings,analysis.warningNote)}</section>;
+ }
  const choose=(candidate:MissingBranchCandidate,value:string)=>{
   setError('');
   if(value===''){setChoice(null);return}
@@ -43,6 +60,7 @@ export default function MissingBranchPanel({taskId,revision,appType,text,disable
  return <section className="missing-branch-panel configuration-proposal">
   <div className="listhead"><b>补接条件出口</b><small>本机草稿</small></div>
   <p className="hint">根层条件节点还有未连接的已声明出口。请明确选择目标节点；确认后只在草稿根层 edges 末尾追加一条新边，下一步再做后台静态检查、保存和重新确认。以下仅核对结构，不会自动保存，也不代表整图或业务通过。</p>
+  {renderWarnings(analysis.warnings,analysis.warningNote)}
   {analysis.entry===null&&<p className="callout amber">当前没有唯一入口节点，可达优先标注和新增可达数不可用；仍只按结构列出目标。</p>}
   {analysis.candidates.map((candidate,candidateIndex)=>{
    const key=keyOf(candidate),selected=active&&active.key===key?active:null;
@@ -63,6 +81,7 @@ export default function MissingBranchPanel({taskId,revision,appType,text,disable
      <p className="hint">不可达仅按当前根层连线标注并优先排列；可指向其它分支已指向的同一目标，业务归属仍需你判断。</p>
     </>}
     {selectedTarget&&selectedPreview&&(selectedPreview.ok?<div className="callout"><b>将追加到根层 edges 末尾的新边</b><pre>{JSON.stringify({source:panelIdentifier(selectedPreview.edge.source),source_handle:panelIdentifier(selectedPreview.edge.source_handle),target:panelIdentifier(selectedPreview.edge.target)})}</pre><small>{selectedPreview.newlyReachable===null?'仅结构：新增可达数不可用（当前没有唯一入口）。':`仅结构：加入后从入口新增可达 ${selectedPreview.newlyReachable} 个节点${selectedPreview.sourceWasUnreachable?'；来源节点当前不可达，本次不会使它可达':''}。`}</small></div>:<p role="alert" className="callout amber">{selectedPreview.error}</p>)}
+    {selectedTarget&&selectedPreview&&selectedPreview.ok&&renderWarnings(selectedPreview.warnings,selectedPreview.warningNote,`假设加入 ${panelIdentifier(selectedPreview.edge.source)} -[${panelIdentifier(selectedPreview.edge.source_handle)}]-> ${panelIdentifier(selectedPreview.edge.target)} 后`)}
     <div className="actions"><button className="secondary" disabled={disabled||!selectedTarget||!selectedPreview?.ok} onClick={()=>adopt(candidate,key,selectedTarget,selectedPreview)}>加入未保存草稿</button></div>
     <p className="hint">加入前会按当前原文重检。下一步请做后台静态检查、保存并重新确认；其它字段、数字格式和业务规则保持原样。</p>
    </details>;
