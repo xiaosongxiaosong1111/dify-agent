@@ -1,0 +1,71 @@
+import {useEffect,useRef,useState} from 'react';
+import {usdText} from './MoneyText';
+import {validCaseRouteComparison,type CaseRouteComparison as Snapshot,type RouteGroup,type RouteSide} from './caseRouteComparison';
+
+class FixedReadError extends Error{}
+
+function Side({label,side,note}:{label:string;side:RouteSide;note?:string}){
+ const m=side.metrics,ended=side.succeeded+side.paused+side.interrupted;
+ return <div className="case-route-side">
+  <b>{label}</b>
+  <p>操作{side.operations}次 · 建议成功：{ended===0?'无已结束记录':`${side.succeeded}/${ended}`} · 已结束{ended}次（不含进行中） · 暂停{side.paused}次 · 中断{side.interrupted}次 · 进行中{side.active}次</p>
+  <p>调用记录{m.calls}次 · 额外次数{side.extra_calls}次（含重试／升级） · 返回{m.returned}次 · 失败／中断{m.failed_or_interrupted}次 · 在途{m.pending}次 · 结果状态未保存{m.outcome_unknown}次</p>
+  <p>Token已知小计：输入{m.tokens.input.known}（缺失{m.tokens.input.missing}次）／输出{m.tokens.output.known}（缺失{m.tokens.output.missing}次）／总量{m.tokens.total.known}（缺失{m.tokens.total.missing}次）。</p>
+  <p>用量估算{usdText(m.estimated_usd)} · 声明账单{usdText(m.declared_bill_usd)} · 已知金额记录{m.known_cost_count}次 · 金额未知{m.unknown_cost_count}次 · 预留{usdText(m.held_usd)}（预留未知{m.held_unknown_count}次）</p>
+  <p>已知耗时{m.elapsed_seconds}秒 · 耗时缺失{m.elapsed_missing}次。{note}</p>
+ </div>;
+}
+
+function Group({group}:{group:RouteGroup}){
+ return <details className="case-route-comparison-group">
+  <summary>修订 v{group.revision} · 输入摘要 {group.input_sha256.slice(0,12)} · {group.paired?'两侧已结束记录':'未形成双侧已结束记录'} · 主{group.main.operations}／轻{group.light.operations}次操作</summary>
+  <p className="hint">{group.paired?'配对仅表示两侧各有已结束且有账本证据的记录。':'单侧或仅在途，不作通过比较。'}</p>
+  <Side label="主模型" side={group.main}/>
+  <Side label="轻量（含转主记录）" side={group.light} note="升级转主记录仍计入本侧。"/>
+ </details>;
+}
+
+export default function CaseRouteComparisonPanel({taskId,revision,stamp}:{taskId:string;revision:number;stamp:string}){
+ const [value,setValue]=useState<Snapshot|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(false);
+ const epoch=useRef(0),controller=useRef<AbortController|null>(null),activeTicket=useRef<number|null>(null);
+ useEffect(()=>{epoch.current++;controller.current?.abort();activeTicket.current=null;setValue(null);setError('');setLoading(false);return()=>{epoch.current++;controller.current?.abort();activeTicket.current=null}},[taskId,revision,stamp]);
+ const read=async()=>{
+  if(activeTicket.current!==null)return;
+  const ticket=++epoch.current,active=new AbortController();
+  controller.current?.abort();controller.current=active;activeTicket.current=ticket;
+  setLoading(true);setError('');setValue(null);
+  const timer=setTimeout(()=>active.abort(),15000);
+  try{
+   const response=await fetch(`/api/tasks/${taskId}/budget/case-route-comparison?revision=${revision}`,{cache:'no-store',signal:active.signal});
+   let data:unknown;
+   try{data=await response.json()}catch{throw new FixedReadError('同输入对比回执不是完整JSON，未展示未经核对的内容。')}
+   if(ticket!==epoch.current)return;
+   if(!response.ok)throw new FixedReadError(response.status===409?'任务修订已变化，请刷新后再读取。':response.status===404?'当前任务或同输入对比接口不存在，请核对本机服务版本。':`同输入对比读取失败（HTTP ${response.status}），未改动账本。`);
+   if(!validCaseRouteComparison(data,taskId,revision))throw new FixedReadError('同输入对比的身份、版本、摘要或计数未通过核对，未显示部分结果。');
+   setValue(data);
+  }catch(e){
+   if(ticket!==epoch.current)return;
+   setValue(null);
+   if(active.signal.aborted)setError('同输入对比读取超时；未改动账本，请按需重新读取。');
+   else if(e instanceof FixedReadError)setError(e.message);
+   else setError('同输入对比读取失败；未改动账本，请稍后重试。');
+  }finally{clearTimeout(timer);if(ticket===epoch.current){activeTicket.current=null;setLoading(false)}}
+ };
+ const groups=value?[...value.groups].sort((a,b)=>b.revision-a.revision||a.input_sha256.localeCompare(b.input_sha256)):[];
+ return <details className="case-route-comparison">
+  <summary>同输入样例建议对比</summary>
+  <p className="hint">只按同一修订与初始输入摘要读取已保存记录，不调用模型、Dify或改变预算；建议成功不代表业务通过或节省。</p>
+  <button type="button" className="secondary" disabled={loading} onClick={()=>void read()}>读取同输入对比</button>
+  {loading&&<p role="status">正在读取已保存的同输入对比…</p>}
+  {error&&<p className="error" role="alert">{error}</p>}
+  {value&&<div className="case-route-comparison-snapshot">
+   <p className="hint">任务修订 v{value.task_revision} · 未知、在途、失败与预留分别保留。</p>
+   {value.excluded_history_present&&<p className="hint">账本起始点前存在旧调用，未纳入本次对照。</p>}
+   {value.unmatched_legacy_runs>0&&<p className="hint">历史缺摘要：{value.unmatched_legacy_runs}条样例建议操作缺少输入摘要，未分组或计入。</p>}
+   {value.excluded_case_entries>0&&<p className="hint">遗漏／孤立账本记录：{value.excluded_case_entries}条无匹配样例建议操作，未计入任何一侧。</p>}
+   {groups.length===0
+    ? <p>暂无可比较的同输入记录。需要相同修订和相同初始输入下主模型与轻量的已保存建议历史；未启用轻量不等于已有结果，不评价，也不会自动启用或调用。</p>
+    : groups.map(group=><Group key={`${group.revision}:${group.input_sha256}`} group={group}/>)}
+  </div>}
+ </details>;
+}
