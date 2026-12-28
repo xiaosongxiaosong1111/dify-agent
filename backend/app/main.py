@@ -998,7 +998,7 @@ async def send_message(item_id: str, payload: Message):
                 raise ValueError("需求字段格式不正确")
             proposed=copy.deepcopy(task)
             proposed["requirements"].update({k:v.strip() for k,v in patch.items() if v.strip()})
-            intake_review=validate_intake(proposed,result["intake_review"],evidence_task=task) if "intake_review" in result else None
+            intake_review=validate_intake(proposed,result["intake_review"],evidence_task=task,sent_materials=materials) if "intake_review" in result else None
     except (ProviderError, ValueError, PlanningStopped) as exc:
         with store.lock:
             current=get_task(item_id)

@@ -169,7 +169,7 @@ def _missing_source_detail(ref):
         return f'来源缺失：字段「{BASE[ref["id"]][0]}」在本轮更新前没有已保存的非空原文，本轮requirements_patch不能作为证据'
     return '来源缺失：所选来源不在程序实际提供的来源中；requirement仅可引用更新前已保存非空且在intake_sources中实际提供的字段，本轮requirements_patch不能自证'
 
-def validate_review(task,value,*,evidence_task=None):
+def validate_review(task,value,*,evidence_task=None,sent_materials=None):
     if not isinstance(value,dict):raise ReviewContractError('intake_review 必须是 JSON 对象。')
     exact=('schema_version','checks','questions')
     missing=[key for key in exact if key not in value]
@@ -203,6 +203,14 @@ def validate_review(task,value,*,evidence_task=None):
         if q['topic'] in asked:raise ReviewContractError('追问主题重复：同一主题最多一个优先问题，请合并该主题的缺口。')
         if q['topic'] not in gaps or any(not q[k].strip() or len(q[k])>3000 for k in fields):raise ReviewContractError('追问主题须对应尚未解决的缺口，内容不能为空或超长。')
         asked.add(q['topic'])
+    if sent_materials is not None:
+        sent={m['id']:m.get('text','') for m in sent_materials}
+        for row in rows:
+            for ref in row['evidence']:
+                if ref['kind']!='material':continue
+                excerpt=sent.get(ref['id'])
+                if excerpt is None or ref['quote'] not in excerpt:
+                    raise ReviewContractError(f'需求来源引文不在本次实际发送给模型的材料片段中（主题「{row["topic"]}」，材料ID：{ref["id"]}）。该材料可能被省略、截断或超出本次上下文上限；请拆分材料或到需求页逐项人工核对，不会自动重试。')
     return copy.deepcopy(value)
 
 def summary(task):
