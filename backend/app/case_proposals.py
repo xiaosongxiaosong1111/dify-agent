@@ -184,7 +184,7 @@ class CaseProposalManager:
             stale = bool(record and record['context_stamp'] != self.stamp(task))
         except HTTPException as exc:
             contract = None; stale = bool(record); error = str(exc.detail)
-        return {'revision': task['revision'], 'generation_route': self.h.routing.preview(task), 'record': record, 'stale': stale, 'contract': contract, 'blocker': error, 'can_adopt': bool(record and record['status'] == 'proposed' and not stale and not record['candidate']['open_issues']), 'history': [{'id': r['id'], 'status': r['status'], 'origin_revision': r['origin_revision'], 'created_at': r['created_at'], 'applied_revision': r.get('applied_revision'), 'selected_item_ids': r.get('selected_item_ids', [])} for r in records], 'scope_note': '建议仅为待复核的输入和检查规则。采纳只追加本地样例，不修改已有样例、执行试跑或证明分支／业务已覆盖；语义质量仍需用户判断。'}
+        return {'task_id': task['id'], 'revision': task['revision'], 'generation_route': self.h.routing.preview(task), 'record': record, 'stale': stale, 'contract': contract, 'blocker': error, 'can_adopt': bool(record and record['status'] == 'proposed' and not stale and not record['candidate']['open_issues']), 'history': [{'id': r['id'], 'status': r['status'], 'origin_revision': r['origin_revision'], 'created_at': r['created_at'], 'applied_revision': r.get('applied_revision'), 'selected_item_ids': r.get('selected_item_ids', [])} for r in records], 'scope_note': '建议仅为待复核的输入和检查规则。采纳只追加本地样例，不修改已有样例、执行试跑或证明分支／业务已覆盖；语义质量仍需用户判断。'}
 
     def save(self, task, value):
         record = {'id': str(uuid.uuid4()), 'task_id': task['id'], 'origin_revision': task['revision'], 'created_at': self.h.now(), 'status': 'proposed', 'context_stamp': self.stamp(task), 'candidate': copy.deepcopy(value)}

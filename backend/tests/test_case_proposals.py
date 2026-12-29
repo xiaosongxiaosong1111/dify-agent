@@ -182,6 +182,22 @@ def test_cross_task_and_busy_adoption(client):
     one['status'] = 'running'; main.save_task(one); assert adopt(client, one).status_code == 409
 
 
+def test_state_identifies_task_revision_and_candidate_source(client):
+    one, two = approved(client), approved(client); save(one)
+    value = state(client, one); record = value['record']
+    assert value['task_id'] == one['id'] and value['revision'] == one['revision']
+    assert record['task_id'] == one['id'] and record['origin_revision'] == one['revision']
+    other = state(client, two)
+    assert other['task_id'] == two['id'] and other['revision'] == two['revision'] and other['record'] is None
+    response = adopt(client, one); assert response.status_code == 200, response.text
+    receipt = response.json()
+    assert receipt['id'] == one['id'] and receipt['revision'] == one['revision'] + 1
+    after = state(client, receipt)
+    assert after['task_id'] == one['id'] and after['revision'] == receipt['revision']
+    assert after['record']['task_id'] == one['id'] and after['record']['origin_revision'] == one['revision']
+    assert after['record']['status'] == 'adopted'
+
+
 def test_reference_requires_current_overlay(client):
     task = approved(client); task['dsl_reference'] = {'id': 'reference'}; main.save_task(task)
     value = state(client, task); assert value['blocker'] and not value['contract']
