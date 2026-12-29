@@ -450,3 +450,111 @@ def test_changes_during_draft_read_never_persist_stale_reference(client, monkeyp
     assert response.status_code == 409, response.text
     assert not main.store.list('dsl_reference')
     assert main.get_task(task['id']) == concurrent[0]
+
+
+def canonical(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+
+
+def test_conflict_same_long_prefix_reports_bounded_windows_and_distinct_choices():
+    prefix = 'same prompt ' * 300
+    base, current, generated = prefix + '基线尾', prefix + '当前尾', prefix + '本次尾'
+    result = merge({'prompt': base}, {'prompt': current}, {'prompt': generated})
+    assert len(result['conflicts']) == 1 and result['unresolved'] == 1
+    assert result['root']['prompt'] == current
+    conflict = result['conflicts'][0]
+    comparison = conflict['comparison']
+    assert comparison['version'] == 1 and '短值' in comparison['note'] and 'Unicode' in comparison['note']
+    for side, text in (('base', base), ('current', current), ('generated', generated)):
+        assert comparison['values'][side] == {'length': len(canonical(text)), 'truncated': True}
+        assert conflict[side]['truncated'] and conflict[side]['preview'] == json.dumps(text, ensure_ascii=False, sort_keys=True)[:3000]
+    assert set(comparison['windows']) == {'base_current', 'base_generated', 'current_generated'}
+    expected = {'base_current': (base, current, '基线', '当前'), 'base_generated': (base, generated, '基线', '本次'), 'current_generated': (current, generated, '当前', '本次')}
+    for key, (old, new, old_diff, new_diff) in expected.items():
+        window = comparison['windows'][key]
+        assert window['before_length'] == len(canonical(old)) and window['after_length'] == len(canonical(new))
+        assert window['common_prefix'] == window['first_difference'] == 1 + len(prefix)
+        assert window['common_suffix'] == len('尾"')
+        assert window['before']['middle_length'] == window['after']['middle_length'] == 2
+        assert window['before']['different'] == old_diff and window['after']['different'] == new_diff
+        assert window['before']['prefix_omitted'] and window['after']['prefix_omitted']
+        assert window['before']['prefix'] == window['after']['prefix'] == prefix[-80:]
+        assert window['before']['suffix'] == window['after']['suffix'] == '尾"'
+        assert not window['before']['suffix_omitted'] and not window['before']['different_omitted']
+        assert window['before']['different_omitted'] is False and window['context_limit'] == 80 and window['different_limit'] == 160
+        assert 'Unicode' in window['note'] and '相同内容' in window['note'] and '原文件偏移' in window['note']
+    serialized = json.dumps(result['conflicts'], ensure_ascii=False)
+    assert base not in serialized and current not in serialized and generated not in serialized
+    assert len(serialized) < 20000
+    picked_current = merge({'prompt': base}, {'prompt': current}, {'prompt': generated}, {'/prompt': 'current'})
+    picked_generated = merge({'prompt': base}, {'prompt': current}, {'prompt': generated}, {'/prompt': 'generated'})
+    assert picked_current['root'] == {'prompt': current} and picked_generated['root'] == {'prompt': generated}
+    assert picked_current['root'] != picked_generated['root'] and picked_current['unresolved'] == picked_generated['unresolved'] == 0
+    assert picked_current['conflicts'][0]['choice'] == 'current' and picked_generated['conflicts'][0]['choice'] == 'generated'
+
+
+def test_conflict_windows_count_unicode_characters_and_exact_short_text_is_sorted():
+    common = '中文😀' * 1500
+    base, current, generated = common + '旧😀', common + '新🚀', common + '新😀'
+    result = merge({'prompt': base}, {'prompt': current}, {'prompt': generated})
+    comparison = result['conflicts'][0]['comparison']
+    window = comparison['windows']['base_current']
+    prefix_text = '"' + common
+    assert window['common_prefix'] == len(prefix_text)
+    assert window['before_length'] == len(canonical(base)) == len(prefix_text) + len('旧😀"')
+    assert window['before']['prefix'] == window['after']['prefix'] == prefix_text[-80:]
+    assert '😀' in window['before']['prefix']
+    assert window['before']['different'] == '旧😀' and window['after']['different'] == '新🚀'
+    assert window['common_suffix'] == len('"') and window['before']['middle_length'] == window['after']['middle_length'] == 2
+    window = comparison['windows']['base_generated']
+    assert window['common_prefix'] == len(prefix_text) and window['common_suffix'] == len('😀"')
+    assert window['before']['different'] == '旧' and window['after']['different'] == '新'
+    assert window['before']['suffix'] == '😀"'
+    short = merge({'x': 0}, {'x': {'b': '新😀', 'a': '旧'}}, {'x': ['中', {'z': 1, 'a': 2}]})['conflicts'][0]['comparison']
+    assert short['values']['current'] == {'text': '{"a":"旧","b":"新😀"}', 'length': 18, 'truncated': False}
+    assert short['values']['generated'] == {'text': '["中",{"a":2,"z":1}]', 'length': 19, 'truncated': False}
+
+
+def test_conflict_comparison_distinguishes_missing_from_null_and_missing_windows():
+    result = merge({}, {'v': None}, {'v': 1})
+    conflict = result['conflicts'][0]
+    comparison = conflict['comparison']
+    assert comparison['values']['base'] == {'missing': True}
+    assert comparison['values']['current'] == {'text': 'null', 'length': 4, 'truncated': False}
+    assert comparison['values']['generated'] == {'text': '1', 'length': 1, 'truncated': False}
+    assert comparison['windows'] is None and conflict['base'] == {'missing': True} and conflict['current']['value'] is None
+    long = '长' * 4000
+    result = merge({}, {'v': long}, {'v': None})
+    comparison = result['conflicts'][0]['comparison']
+    assert comparison['values']['base'] == {'missing': True}
+    assert comparison['values']['current'] == {'length': len(canonical(long)), 'truncated': True}
+    assert comparison['values']['generated'] == {'text': 'null', 'length': 4, 'truncated': False}
+    assert comparison['windows']['base_current'] is None and comparison['windows']['base_generated'] is None
+    window = comparison['windows']['current_generated']
+    assert window['before_length'] == len(canonical(long)) and window['after_length'] == 4
+    assert window['first_difference'] == 0 and window['before']['different_omitted'] and not window['after']['different_omitted']
+    assert window['after']['different'] == 'null' and len(window['before']['different']) == 160
+
+
+def test_conflict_comparison_keeps_exact_large_integers_and_sorted_object_keys():
+    first, second = 9007199254740993001, 9007199254740993002
+    comparison = merge({'n': 0}, {'n': first}, {'n': second})['conflicts'][0]['comparison']
+    assert comparison['values']['base'] == {'text': '0', 'length': 1, 'truncated': False}
+    assert comparison['values']['current']['text'] == '9007199254740993001'
+    assert comparison['values']['generated']['text'] == '9007199254740993002'
+    assert comparison['values']['current']['text'] != comparison['values']['generated']['text']
+    comparison = merge({'v': [{'b': 1, 'a': 2}]}, {'v': [{'b': first, 'a': 2}]}, {'v': [{'b': second, 'a': 2}]})['conflicts'][0]['comparison']
+    assert comparison['values']['base']['text'] == '[{"a":2,"b":1}]'
+    assert comparison['values']['current']['text'] == '[{"a":2,"b":9007199254740993001}]'
+    assert comparison['values']['generated']['text'] == '[{"a":2,"b":9007199254740993002}]'
+
+
+def test_merge_keeps_legacy_conflict_shape_and_adds_comparison_only_to_conflicts():
+    result = merge({'a': 1, 'b': 1, 'c': 1}, {'a': 2, 'b': 1, 'c': 3}, {'a': 2, 'b': 2, 'c': 2})
+    assert len(result['generated_changes']) == 1 and not result['preserved'] and len(result['conflicts']) == 1
+    assert 'comparison' not in result['generated_changes'][0]
+    conflict = result['conflicts'][0]
+    assert conflict['path'] == '/c' and conflict['base'] == {'value': 1} and conflict['current'] == {'value': 3} and conflict['generated'] == {'value': 2}
+    assert conflict['recommendation'] == 'current' and conflict['reason'] and 'choice' not in conflict
+    assert conflict['comparison']['values']['current'] == {'text': '3', 'length': 1, 'truncated': False}
+    assert result['root'] == {'a': 2, 'b': 2, 'c': 3} and result['unresolved'] == 1

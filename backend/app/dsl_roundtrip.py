@@ -6,9 +6,11 @@ import math
 import re
 import yaml
 from .dsl import DSL_VERSION, _contains_secret_key
+from .json_diff_window import diff_window
 
 MAX_BYTES=2_000_000
 MISSING=object()
+COMPARISON_NOTE='短值由后台给出按键排序的紧凑 JSON 精确文本，缺失与 null 分开；长值不返回完整原文，仅附加首处差异窗口；窗口位置与长度按该紧凑 JSON 文本的 Unicode 字符计，不是原文件偏移。'
 
 
 def digest(value):
@@ -91,6 +93,29 @@ def shown(value):
     return {'value':value} if len(text)<=3000 else {'preview':text[:3000],'truncated':True}
 
 
+def _canonical_json(value):
+    return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False)
+
+
+def _conflict_comparison(base,current,generated):
+    values={};texts={}
+    for name,value in (('base',base),('current',current),('generated',generated)):
+        if value is MISSING:
+            values[name]={'missing':True}
+            continue
+        text=_canonical_json(value)
+        texts[name]=text
+        if len(text)<=3000:values[name]={'text':text,'length':len(text),'truncated':False}
+        else:values[name]={'length':len(text),'truncated':True}
+    windows=None
+    if any(value.get('truncated') for value in values.values()):
+        def pair(left,right):
+            if left not in texts or right not in texts:return None
+            return diff_window(texts[left],texts[right])
+        windows={'base_current':pair('base','current'),'base_generated':pair('base','generated'),'current_generated':pair('current','generated')}
+    return {'version':1,'values':values,'windows':windows,'note':COMPARISON_NOTE}
+
+
 def merge(base,current,generated,choices=None):
     choices=choices or {};conflicts=[];preserved=[];changed=[];used=set();nodes=[0]
     def equal(a,b):
@@ -126,7 +151,7 @@ def merge(base,current,generated,choices=None):
                     v=visit(*(m.get(key,MISSING) for m in maps),path+'/@'+key.replace('~','~0').replace('/','~1'))
                     if v is not MISSING:result.append(v)
                 return result
-        conflict={'path':path,'base':shown(b),'current':shown(c),'generated':shown(g),'recommendation':'current','reason':'此处 Dify 当前草稿与本次生成方案均有变化；建议先保留当前值，请明确选择。'}
+        conflict={'path':path,'base':shown(b),'current':shown(c),'generated':shown(g),'comparison':_conflict_comparison(b,c,g),'recommendation':'current','reason':'此处 Dify 当前草稿与本次生成方案均有变化；建议先保留当前值，请明确选择。'}
         pick=choices.get(path)
         if pick is not None:
             if pick not in {'current','generated'}:raise ValueError('冲突选择只能为 current 或 generated。')
