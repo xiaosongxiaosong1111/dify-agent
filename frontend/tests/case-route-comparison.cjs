@@ -169,4 +169,80 @@ check(()=>{
  const overNotSucceeded=JSON.parse(JSON.stringify(succeededLight));overNotSucceeded.upgrade={...overNotSucceeded.upgrade,succeeded_after_upgrade:0,not_succeeded_after_upgrade:1};
  assert.equal(ok(comparison({groups:[group({paired:false,light:overNotSucceeded})]})),false);
 });
+
+const compared=(patch={})=>({status:'compared',reason:null,main_samples:1,light_samples:1,only_main:0,only_light:0,same_input_same_rule:1,same_input_rule_changed:0,main_open_issues:0,light_open_issues:0,main_route:'main',light_route:'light',...patch});
+const notCompared=(reason,patch={})=>({status:'not_compared',reason,main_samples:null,light_samples:null,only_main:null,only_light:null,same_input_same_rule:null,same_input_rule_changed:null,main_open_issues:null,light_open_issues:null,main_route:null,light_route:null,...patch});
+const withCandidate=(value,patch={})=>comparison({groups:[group({candidate_comparison:value,...patch})]});
+
+check(()=>{
+ assert.equal(ok(comparison()),true); // old response without candidate_comparison remains valid
+ const comparedValue=withCandidate(compared());
+ assert.equal(ok(comparedValue),true);assert.equal(ok(JSON.parse(JSON.stringify(comparedValue))),true);
+ assert.equal(ok(withCandidate(compared({main_samples:2,only_main:1}))),true);
+ assert.equal(ok(withCandidate(compared({light_samples:3,only_light:2}))),true);
+ assert.equal(ok(withCandidate(compared({main_samples:12,light_samples:12,same_input_same_rule:0,same_input_rule_changed:12}))),true);
+ const upgradedLight=()=>side({extra_calls:1,upgrade:upgrade({triggered_operations:1,succeeded_after_upgrade:1,transfer_metrics:metric({calls:1,returned:1,known_cost_count:1,estimated_usd:'0.000000000000000001'}),upgrade_extra_calls:1})},{calls:2,returned:2,known_cost_count:2,estimated_usd:'0.000000000000000002'});
+ assert.equal(ok(withCandidate(compared({main_open_issues:12,light_open_issues:0,light_route:'light_upgrade'}),{light:upgradedLight()})),true);
+ assert.equal(ok(withCandidate(compared(),{light:side({upgrade:upgrade()})})),true);
+ for(const patch of [
+  {reason:'missing_record'},
+  {main_samples:0},
+  {light_samples:0},
+  {main_samples:13},
+  {light_samples:'1'},
+  {only_main:1},
+  {only_light:1},
+  {same_input_same_rule:0},
+  {same_input_rule_changed:1},
+  {main_samples:1,only_main:1,same_input_same_rule:0},
+  {only_main:-1},
+  {main_open_issues:13},
+  {main_open_issues:-1},
+  {main_route:'light'},
+  {light_route:'main'},
+  {light_route:'upgraded'},
+  {light_route:'light_upgrade'},
+  {extra:'not-allowed'},
+ ]){assert.equal(ok(withCandidate(compared(patch))),false,JSON.stringify(patch));}
+ assert.equal(ok(withCandidate(compared({light_route:'light_upgrade'}),{light:side({upgrade:upgrade()})})),false);
+ assert.equal(ok(withCandidate(compared({light_route:'light'}),{light:upgradedLight()})),false);
+ assert.equal(ok(withCandidate({...compared(),extra:true})),false);
+ assert.equal(ok(withCandidate({...notCompared('missing_record'),extra:true})),false);
+ assert.equal(ok(withCandidate(compared(),{paired:false})),false);
+ assert.equal(ok(withCandidate(compared(),{main:side({operations:2,succeeded:1,active:1},{calls:1,returned:1,known_cost_count:1,estimated_usd:'0.000000000000000001'})})),false);
+ assert.equal(ok(withCandidate(compared(),{light:side({succeeded:0,paused:1})})),false);
+ assert.equal(ok(withCandidate(compared(),{main:zeroSide()})),false);
+ assert.equal(ok(withCandidate(compared(),{light:side({}, {calls:1,returned:0,pending:1,known_cost_count:0,unknown_cost_count:1,estimated_usd:'0',held_usd:'0.1'})})),false);
+});
+
+check(()=>{
+ for(const reason of ['not_paired','in_flight','no_success','multiple_success','missing_record','duplicate_record','legacy_record','mismatch','corrupt_record','ambiguous_inputs','limit_exceeded']){
+  let patch={};
+  if(reason==='not_paired')patch={paired:false};
+  else if(reason==='in_flight')patch={main:side({operations:2,succeeded:1,active:1},{calls:1,returned:1,known_cost_count:1,estimated_usd:'0.000000000000000001'})};
+  else if(reason==='no_success')patch={main:side({succeeded:0,paused:1}),light:side({succeeded:0,paused:1})};
+  else if(reason==='multiple_success')patch={main:side({operations:2,succeeded:2},{calls:2,returned:2,known_cost_count:2,estimated_usd:'0.000000000000000002',tokens:{input:{known:20,missing:0},output:{known:10,missing:0},total:{known:30,missing:0}}})};
+  assert.equal(ok(withCandidate(notCompared(reason),patch)),true,reason);
+ }
+ assert.equal(ok(withCandidate(notCompared('unknown_reason'))),false);
+ assert.equal(ok(withCandidate(notCompared(null))),false);
+ assert.equal(ok(withCandidate(notCompared(42))),false);
+ assert.equal(ok(withCandidate(notCompared('missing_record',{main_samples:0}))),false);
+ assert.equal(ok(withCandidate(notCompared('missing_record',{reason:'not_paired'}))),false);
+ assert.equal(ok(withCandidate(notCompared('missing_record',{main_route:'main'}))),false);
+ assert.equal(ok(withCandidate(notCompared('missing_record',{light_route:'light'}))),false);
+ assert.equal(ok(withCandidate({...notCompared('missing_record'),main_samples:undefined})),false);
+ assert.equal(ok(withCandidate(notCompared('missing_record',{paired:false}))),false);
+ assert.equal(ok(withCandidate(notCompared('not_paired'))),false); // paired is true by default
+ assert.equal(ok(withCandidate(notCompared('in_flight'))),false);
+ assert.equal(ok(withCandidate(notCompared('no_success'))),false);
+ assert.equal(ok(withCandidate(notCompared('multiple_success'))),false);
+ assert.equal(ok(withCandidate(notCompared('no_success'),{main:side({succeeded:0,paused:1}),light:side({succeeded:0,paused:1})})),true);
+ assert.equal(ok(withCandidate(notCompared('multiple_success'),{main:side({operations:2,succeeded:2},{calls:2,returned:2,known_cost_count:2,estimated_usd:'0.000000000000000002',tokens:{input:{known:20,missing:0},output:{known:10,missing:0},total:{known:30,missing:0}}})})),true);
+ assert.equal(ok(withCandidate(notCompared('missing_record'),{main:side({succeeded:0,paused:1})})),false);
+ assert.equal(ok(withCandidate(notCompared('missing_record'),{light:side({succeeded:0,paused:1})})),false);
+ for(const status of ['other',null,1])assert.equal(ok(withCandidate({...notCompared('missing_record'),status})),false);
+ assert.equal(ok(withCandidate(null)),false);
+ assert.equal(ok(comparison({groups:[group({candidate_comparison:undefined})]})),true);
+});
 console.log(JSON.stringify({passed,failed:0}));

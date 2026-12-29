@@ -1,6 +1,34 @@
 import {useEffect,useRef,useState} from 'react';
 import {usdText} from './MoneyText';
-import {validCaseRouteComparison,type CaseRouteComparison as Snapshot,type RouteGroup,type RouteSide} from './caseRouteComparison';
+import {validCaseRouteComparison,type CandidateComparison,type CandidateComparisonReason,type CaseRouteComparison as Snapshot,type RouteGroup,type RouteSide} from './caseRouteComparison';
+
+const REASON_LABELS:Record<CandidateComparisonReason,string>={
+ not_paired:'两侧尚未形成已配对记录',
+ in_flight:'存在进行中操作或在途调用',
+ no_success:'至少一侧没有成功的建议生成操作',
+ multiple_success:'至少一侧存在多次成功操作，不能择一猜测',
+ missing_record:'缺少对应成功操作的已保存建议记录',
+ duplicate_record:'同一成功操作关联了多条建议记录',
+ legacy_record:'旧记录缺少可关联的操作来源信息',
+ mismatch:'建议记录与操作的任务、修订、角色、路由或模型身份不一致',
+ corrupt_record:'建议记录结构、原摘要校验或建议内容不完整不可信',
+ ambiguous_inputs:'候选内存在重复输入，无法唯一配对',
+ limit_exceeded:'已保存建议记录数量超过有界核对范围',
+};
+
+function CandidateEvidence({comparison}:{comparison?:CandidateComparison}){
+ if(!comparison)return <p className="hint">此响应未包含建议内容结构对比（旧版接口），未补造通过结论；仅显示原有操作与用量。</p>;
+ if(comparison.status==='not_compared')return <div className="case-route-candidate-comparison">
+  <p><b>建议内容结构核对</b>：未对比 — {comparison.reason!==null?REASON_LABELS[comparison.reason]:'原因缺失'}</p>
+  <p className="hint">未对比不影响上方已记录的用量与调用；不判断模型优劣，业务质量与节省仍未验证。</p>
+ </div>;
+ return <div className="case-route-candidate-comparison">
+  <p><b>建议内容结构核对</b>：已匹配两份建议（同任务／同修订／唯一成功操作关联、角色与路由、服务与模型身份、原建议摘要及有界结构）</p>
+  <p>样例：主{comparison.main_samples}／轻{comparison.light_samples} · 只在主{comparison.only_main} · 只在轻{comparison.only_light} · 同输入同规则{comparison.same_input_same_rule} · 同输入规则有变{comparison.same_input_rule_changed}</p>
+  <p>待决问题：主{comparison.main_open_issues}／轻{comparison.light_open_issues} · 轻量路线：{comparison.light_route==='light_upgrade'?'经转主成功':'轻量自身成功'}</p>
+  <p className="hint">只按首轮及后续轮次整组输入配对，忽略名称与展示 ID，比较预期与必选规则；未回显原文、服务或模型标识。结构相同或不同都不代表质量优劣，业务质量与节省费用均未核验，须人工判断。</p>
+ </div>;
+}
 
 class FixedReadError extends Error{}
 
@@ -37,6 +65,7 @@ function Group({group}:{group:RouteGroup}){
  return <details className="case-route-comparison-group">
   <summary>修订 v{group.revision} · 输入摘要 {group.input_sha256.slice(0,12)} · {group.paired?'两侧已结束记录':'未形成双侧已结束记录'} · 主{group.main.operations}／轻{group.light.operations}次操作</summary>
   <p className="hint">{group.paired?'配对仅表示两侧各有已结束且有账本证据的记录。':'单侧或仅在途，不作通过比较。'}</p>
+  <CandidateEvidence comparison={group.candidate_comparison}/>
   <Side label="主模型" side={group.main} evidence="main"/>
   <Side label="轻量（含转主记录）" side={group.light} note="升级转主记录仍计入本侧。" evidence="light"/>
  </details>;

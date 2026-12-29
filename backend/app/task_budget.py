@@ -155,7 +155,9 @@ class TaskBudgetManager:
             from .case_route_comparison import compare
             with h.store.lock:
                 task=h.get_task(item_id);h.require_revision(task,revision);ledger=self.get(item_id)
-                return compare(task,ledger,task_id=item_id)
+                proposals=[record for record in h.store.list('case_proposal')
+                           if isinstance(record,dict) and record.get('task_id')==item_id]
+                return compare(task,ledger,task_id=item_id,proposals=proposals)
 
         @h.app.get('/api/tasks/{item_id}/budget')
         def get_budget(item_id:str):

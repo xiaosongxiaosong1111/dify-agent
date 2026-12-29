@@ -17,7 +17,15 @@ export type RouteSide={
  operations:number;succeeded:number;paused:number;interrupted:number;active:number;extra_calls:number;
  metrics:SideMetric;upgrade?:SideUpgrade;
 };
-export type RouteGroup={input_sha256:string;revision:number;paired:boolean;main:RouteSide;light:RouteSide};
+export type CandidateComparisonReason='not_paired'|'in_flight'|'no_success'|'multiple_success'|'missing_record'|'duplicate_record'|'legacy_record'|'mismatch'|'corrupt_record'|'ambiguous_inputs'|'limit_exceeded';
+export type CandidateComparison={
+ status:'compared'|'not_compared';reason:CandidateComparisonReason|null;
+ main_samples:number|null;light_samples:number|null;only_main:number|null;only_light:number|null;
+ same_input_same_rule:number|null;same_input_rule_changed:number|null;
+ main_open_issues:number|null;light_open_issues:number|null;
+ main_route:'main'|null;light_route:'light'|'light_upgrade'|null;
+};
+export type RouteGroup={input_sha256:string;revision:number;paired:boolean;main:RouteSide;light:RouteSide;candidate_comparison?:CandidateComparison};
 export type CaseRouteComparison={
  schema_version:1;task_id:string;task_revision:number;verification:'saved_case_proposal_routes_only';
  network_requested:false;ledger_changed:false;business_quality_verified:false;savings_verified:false;
@@ -27,6 +35,11 @@ export type CaseRouteComparison={
 const MAX_GROUPS=100;
 const MAX_TOKEN_TOTAL=5e15;
 const MAX_COUNT=5000;
+const MAX_SAMPLES=12;
+const CANDIDATE_REASONS=new Set<string>(['not_paired','in_flight','no_success','multiple_success','missing_record','duplicate_record','legacy_record','mismatch','corrupt_record','ambiguous_inputs','limit_exceeded']);
+const CANDIDATE_KEYS=new Set<string>(['status','reason','main_samples','light_samples','only_main','only_light','same_input_same_rule','same_input_rule_changed','main_open_issues','light_open_issues','main_route','light_route']);
+const CANDIDATE_NULL_FIELDS=['main_samples','light_samples','only_main','only_light','same_input_same_rule','same_input_rule_changed','main_open_issues','light_open_issues','main_route','light_route'] as const;
+const CANDIDATE_RECORD_REASONS=new Set<string>(['missing_record','duplicate_record','legacy_record','mismatch','corrupt_record','ambiguous_inputs','limit_exceeded']);
 
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const integer=(v:unknown,max=MAX_COUNT)=>Number.isSafeInteger(v)&&Number(v)>=0&&Number(v)<=max;
@@ -103,6 +116,43 @@ function validSide(v:unknown):v is RouteSide{
  return true;
 }
 
+function validCandidateComparison(v:unknown,main:RouteSide,light:RouteSide,paired:boolean):v is CandidateComparison{
+ if(!object(v))return false;
+ for(const key of Object.keys(v)){if(!CANDIDATE_KEYS.has(key))return false;}
+ if(v.status!=='compared'&&v.status!=='not_compared')return false;
+ const active=main.active>0||light.active>0||main.metrics.pending>0||light.metrics.pending>0;
+ if(v.status==='compared'){
+  if(v.reason!==null)return false;
+  if(!integer(v.main_samples,MAX_SAMPLES)||Number(v.main_samples)<1)return false;
+  if(!integer(v.light_samples,MAX_SAMPLES)||Number(v.light_samples)<1)return false;
+  for(const k of ['only_main','only_light','same_input_same_rule','same_input_rule_changed','main_open_issues','light_open_issues']){
+   if(!integer(v[k],MAX_SAMPLES))return false;
+  }
+  if(Number(v.only_main)+Number(v.same_input_same_rule)+Number(v.same_input_rule_changed)!==Number(v.main_samples))return false;
+  if(Number(v.only_light)+Number(v.same_input_same_rule)+Number(v.same_input_rule_changed)!==Number(v.light_samples))return false;
+  if(v.main_route!=='main'||(v.light_route!=='light'&&v.light_route!=='light_upgrade'))return false;
+  const upgrade=light.upgrade;
+  if(v.light_route==='light_upgrade'){
+   if(!upgrade||upgrade.triggered_operations<1||upgrade.succeeded_after_upgrade<1)return false;
+  }else if(upgrade&&upgrade.succeeded_after_upgrade!==0)return false;
+  if(!paired||active)return false;
+  if(main.succeeded!==1||light.succeeded!==1)return false;
+  return true;
+ }
+ const reasonValue=v.reason;
+ if(typeof reasonValue!=='string'||!CANDIDATE_REASONS.has(reasonValue))return false;
+ for(const k of CANDIDATE_NULL_FIELDS){if(v[k]!==null)return false;}
+ const reason=reasonValue;
+ if(reason==='not_paired')return paired===false;
+ if(!paired)return false;
+ if(reason==='in_flight')return active;
+ if(active)return false;
+ if(reason==='no_success')return main.succeeded===0||light.succeeded===0;
+ if(reason==='multiple_success')return main.succeeded>=1&&light.succeeded>=1&&(main.succeeded>1||light.succeeded>1);
+ if(CANDIDATE_RECORD_REASONS.has(reason))return main.succeeded===1&&light.succeeded===1;
+ return false;
+}
+
 function validGroup(v:unknown,taskRevision:number):v is RouteGroup{
  if(!object(v))return false;
  if(typeof v.input_sha256!=='string'||!/^[a-f0-9]{64}$/.test(v.input_sha256))return false;
@@ -112,6 +162,7 @@ function validGroup(v:unknown,taskRevision:number):v is RouteGroup{
  const main=v.main as RouteSide,light=v.light as RouteSide;
  if(main.operations===0&&light.operations===0)return false;
  if(v.paired&&(terminal(main)<1||terminal(light)<1||nonReserved(main)<1||nonReserved(light)<1))return false;
+ if(v.candidate_comparison!==undefined&&!validCandidateComparison(v.candidate_comparison,main,light,v.paired))return false;
  return true;
 }
 

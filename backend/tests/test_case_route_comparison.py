@@ -10,6 +10,7 @@ from test_case_proposals import candidate
 from test_task_budget import provider
 from app import main
 from app import case_route_comparison as comparison_module
+from app.case_proposals import digest as proposal_digest
 from app.case_route_comparison import input_sha256,compare
 from app.providers import ProviderError
 
@@ -591,3 +592,376 @@ def test_contradictory_or_malformed_upgrade_evidence_is_rejected_without_raw_lea
     missing=copy.deepcopy(nontriggered);missing['planning_runs'][0].pop('provider_id')
     with pytest.raises(HTTPException) as error:compare(missing,{'entries':[row('a','l',provider_id='fixture-light')]})
     assert error.value.status_code in {409,422}
+
+
+def manual(description):return {'mode':'manual','description':description}
+def item_case(name,query,expectation=None,followups=None):
+    case=copy.deepcopy(candidate()['items'][0]['case'])
+    case['name']=name;case['input']={'query':query}
+    case['expectation']=expectation or manual('检查回答是否遵守已确认规则，不补造资料事实。')
+    if followups is not None:case['followups']=copy.deepcopy(followups)
+    return case
+def candidate_cases(cases,open_issues=None):
+    value=candidate();base=value['items'][0];items=[]
+    for index,case in enumerate(cases,1):
+        item=copy.deepcopy(base);item['id']=f'normal{index}';item['category']='conversation' if case.get('followups') else 'normal';item['case']=copy.deepcopy(case);items.append(item)
+    value['items']=items
+    if open_issues is not None:value['open_issues']=copy.deepcopy(open_issues)
+    return value
+def setup_app(client,app_type):
+    t=approved(client,app_type=app_type);p=provider(client)
+    t=client.patch(f"/api/tasks/{t['id']}",json={'configuration':{'assistant_provider_id':p['id']}}).json()
+    light=client.post('/api/providers',json={'name':'轻量用途技术模型','provider':'custom','base_url':'https://light.example.com/v1','model':'light-model','role':'light','api_key':'fake-light-key','pricing':{'input_per_million_usd':.1,'output_per_million_usd':.2}}).json()
+    return t,p,light
+
+
+def test_candidate_comparison_reports_rule_changes_open_issues_without_echo_or_ledger_write(client,monkeypatch):
+    t,p,light=setup(client);calls=[]
+    main_value=candidate_cases([item_case('PRIVATE-NAME-MAIN','PRIVATE-INPUT-SHARED',manual('PRIVATE-RULE-MAIN'))],
+                               [{'question':'PRIVATE-QUESTION-MAIN','recommendation':'PRIVATE-RECOMMEND-MAIN'}])
+    light_value=candidate_cases([item_case('PRIVATE-NAME-LIGHT','PRIVATE-INPUT-SHARED',manual('PRIVATE-RULE-LIGHT'))],
+                                [{'question':'Q2','recommendation':'R2'},{'question':'Q3','recommendation':'R3'}])
+    async def model(selected,key,messages,**kwargs):
+        calls.append((selected['id'],copy.deepcopy(messages)))
+        return json.dumps(main_value if selected['id']==p['id'] else light_value),USAGE
+    monkeypatch.setattr(main,'call_model',model)
+    assert generate(client,t).status_code==200
+    assert enable(client,t,light).status_code==200
+    assert generate(client,t).status_code==200
+    assert calls[0][1]==calls[1][1]
+    raw_task=copy.deepcopy(main.store.get('task',t['id']));raw_ledger=copy.deepcopy(main.store.get('task_budget',t['id']))
+    raw_proposals=copy.deepcopy([r for r in main.store.list('case_proposal') if r.get('task_id')==t['id']])
+    assert len(raw_proposals)==2
+    def forbidden(*args,**kwargs):pytest.fail('同输入建议内容对比不得写入、解密、调用模型或Dify')
+    monkeypatch.setattr(main.store,'put',forbidden);monkeypatch.setattr(main,'save_task',forbidden);monkeypatch.setattr(main.store,'secret',forbidden)
+    response=read(client,t);assert response.status_code==200,response.text
+    value=response.json();group=value['groups'][0];comparison=group['candidate_comparison']
+    assert comparison=={'status':'compared','reason':None,'main_samples':1,'light_samples':1,
+                        'only_main':0,'only_light':0,'same_input_same_rule':0,'same_input_rule_changed':1,
+                        'main_open_issues':1,'light_open_issues':2,'main_route':'main','light_route':'light'}
+    assert group['paired'] is True and group['main']['metrics']['tokens']['total']=={'known':110,'missing':0}
+    assert group['light']['metrics']['tokens']['total']=={'known':110,'missing':0}
+    for private in ('PRIVATE-NAME-MAIN','PRIVATE-NAME-LIGHT','PRIVATE-INPUT-SHARED','PRIVATE-RULE-MAIN','PRIVATE-RULE-LIGHT',
+                    'PRIVATE-QUESTION-MAIN','PRIVATE-RECOMMEND-MAIN','PRIVATE-QUESTION','明确的测试规则',
+                    p['id'],light['id'],'light-model','fake-light-key','not-a-real-key',
+                    raw_proposals[0]['id'],raw_proposals[1]['id']):
+        assert private not in response.text
+    assert value['business_quality_verified'] is False and value['savings_verified'] is False
+    assert main.store.get('task',t['id'])==raw_task and main.store.get('task_budget',t['id'])==raw_ledger
+    assert [r for r in main.store.list('case_proposal') if r.get('task_id')==t['id']]==raw_proposals
+
+
+def test_candidate_comparison_ignores_name_and_item_id_and_matches_rule(client,monkeypatch):
+    t,p,light=setup(client)
+    main_value=candidate_cases([item_case('原名称','同一输入问题')]);main_value['items'][0]['id']='main-display-id'
+    light_value=candidate_cases([item_case('改名后的显示名称','同一输入问题')]);light_value['items'][0]['id']='light-display-id'
+    async def model(selected,key,messages,**kwargs):
+        return json.dumps(main_value if selected['id']==p['id'] else light_value),USAGE
+    monkeypatch.setattr(main,'call_model',model)
+    assert generate(client,t).status_code==200
+    assert enable(client,t,light).status_code==200
+    assert generate(client,t).status_code==200
+    comparison=read(client,t).json()['groups'][0]['candidate_comparison']
+    assert comparison['status']=='compared' and comparison['same_input_same_rule']==1
+    assert comparison['same_input_rule_changed']==0 and comparison['only_main']==comparison['only_light']==0
+    assert comparison['main_open_issues']==comparison['light_open_issues']==0
+
+
+def test_candidate_comparison_counts_only_main_and_only_light_inputs(client,monkeypatch):
+    t,p,light=setup(client)
+    shared=manual('共用规则')
+    main_value=candidate_cases([item_case('主A','共享输入',shared),item_case('主B','PRIVATE-ONLY-MAIN-INPUT',shared)])
+    light_value=candidate_cases([item_case('轻A','共享输入',shared),item_case('轻C','PRIVATE-ONLY-LIGHT-INPUT',shared)])
+    async def model(selected,key,messages,**kwargs):
+        return json.dumps(main_value if selected['id']==p['id'] else light_value),USAGE
+    monkeypatch.setattr(main,'call_model',model)
+    assert generate(client,t).status_code==200
+    assert enable(client,t,light).status_code==200
+    assert generate(client,t).status_code==200
+    response=read(client,t);assert response.status_code==200,response.text
+    comparison=response.json()['groups'][0]['candidate_comparison']
+    assert (comparison['main_samples'],comparison['light_samples'])==(2,2)
+    assert (comparison['only_main'],comparison['only_light'])==(1,1)
+    assert (comparison['same_input_same_rule'],comparison['same_input_rule_changed'])==(1,0)
+    assert 'PRIVATE-ONLY-MAIN-INPUT' not in response.text and 'PRIVATE-ONLY-LIGHT-INPUT' not in response.text
+
+
+def test_candidate_comparison_compares_followup_expectations_in_order(client,monkeypatch):
+    t,p,light=setup_app(client,'advanced-chat')
+    main_case=item_case('多轮样例','多轮首轮问题',manual('首轮相同规则'),[{'input':{'query':'后续轮次问题'},'expectation':manual('PRIVATE-FOLLOWUP-MAIN')}])
+    light_case=item_case('多轮样例改名','多轮首轮问题',manual('首轮相同规则'),[{'input':{'query':'后续轮次问题'},'expectation':manual('PRIVATE-FOLLOWUP-LIGHT')}])
+    main_value=candidate_cases([main_case]);light_value=candidate_cases([light_case])
+    async def model(selected,key,messages,**kwargs):
+        return json.dumps(main_value if selected['id']==p['id'] else light_value),USAGE
+    monkeypatch.setattr(main,'call_model',model)
+    assert generate(client,t).status_code==200
+    assert enable(client,t,light).status_code==200
+    assert generate(client,t).status_code==200
+    response=read(client,t);assert response.status_code==200,response.text
+    comparison=response.json()['groups'][0]['candidate_comparison']
+    assert comparison['status']=='compared'
+    assert (comparison['same_input_same_rule'],comparison['same_input_rule_changed'])==(0,1)
+    assert 'PRIVATE-FOLLOWUP-MAIN' not in response.text and 'PRIVATE-FOLLOWUP-LIGHT' not in response.text
+
+
+def test_candidate_comparison_matches_upgraded_main_route_identity(client,monkeypatch):
+    t,p,light=setup(client);calls=[]
+    async def model(selected,key,messages,**kwargs):
+        calls.append((selected['id'],copy.deepcopy(messages)))
+        if selected['id']==light['id']:return 'NOT JSON PRIVATE-EXCERPT',USAGE
+        count=sum(1 for pid,_ in calls if pid==p['id'])
+        return json.dumps(candidate_cases([item_case('主样例','同一请求',manual(f'主预期{count}'))])),USAGE
+    monkeypatch.setattr(main,'call_model',model)
+    assert generate(client,t).status_code==200
+    assert enable(client,t,light).status_code==200
+    assert upgrade(client,t,light).status_code==200
+    response=generate(client,t);assert response.status_code==200,response.text
+    assert [pid for pid,_ in calls]==[p['id'],light['id'],p['id']]
+    assert calls[0][1]==calls[1][1]==calls[2][1]
+    read_response=read(client,t);assert read_response.status_code==200,read_response.text
+    value=read_response.json();group=value['groups'][0]
+    assert group['input_sha256']==input_sha256(calls[0][1]) and group['paired'] is True
+    comparison=group['candidate_comparison']
+    assert comparison['status']=='compared' and comparison['reason'] is None
+    assert (comparison['main_route'],comparison['light_route'])==('main','light_upgrade')
+    assert (comparison['same_input_same_rule'],comparison['same_input_rule_changed'])==(0,1)
+    assert 'NOT JSON PRIVATE-EXCERPT' not in read_response.text and '主预期1' not in read_response.text and '主预期2' not in read_response.text
+    assert p['id'] not in read_response.text and light['id'] not in read_response.text
+
+
+def test_candidate_comparison_after_adoption_verifies_original_fields_and_keeps_history(client,monkeypatch):
+    t,p,light=setup(client)
+    main_value=candidate_cases([item_case('主名称','同一请求')]);light_value=candidate_cases([item_case('轻名称','同一请求')])
+    async def model(selected,key,messages,**kwargs):
+        return json.dumps(main_value if selected['id']==p['id'] else light_value),USAGE
+    monkeypatch.setattr(main,'call_model',model)
+    assert generate(client,t).status_code==200
+    assert enable(client,t,light).status_code==200
+    assert generate(client,t).status_code==200
+    before=read(client,t).json()['groups'][0]['candidate_comparison']
+    assert before['status']=='compared' and before['same_input_same_rule']==1
+    record=client.get(f"/api/tasks/{t['id']}/case-proposal").json()['record']
+    original_token=record['proposal_token']
+    response=client.post(f"/api/tasks/{t['id']}/case-proposal/adopt",json={'revision':t['revision'],'proposal_id':record['id'],
+        'proposal_token':original_token,'item_ids':['normal1'],'acknowledge_review':True})
+    assert response.status_code==200,response.text
+    adopted=response.json();assert adopted['revision']==t['revision']+1 and len(adopted['test_cases'])==1
+    stored=next(r for r in main.store.list('case_proposal') if r['id']==record['id'])
+    assert stored['status']=='adopted' and stored['proposal_token']==original_token
+    # Later-added adoption fields are not part of the original token and are ignored.
+    stored['selected_item_ids']=['changed-after-adoption']
+    main.store.put('case_proposal',stored['id'],stored)
+    after_response=read(client,t,adopted['revision']);assert after_response.status_code==200,after_response.text
+    value=after_response.json();assert value['task_revision']==adopted['revision']
+    group=value['groups'][0]
+    assert group['revision']==t['revision'] and group['paired'] is True
+    comparison=group['candidate_comparison']
+    assert comparison['status']=='compared' and comparison['same_input_same_rule']==1
+    assert comparison['main_samples']==comparison['light_samples']==1
+
+
+def full_run(identity,digest,role='main',status='succeeded',revision=2,provider=None,model='fixture-model',routing=None):
+    value=run(identity,digest,role,status,revision)
+    value['provider_id']=provider if provider is not None else ('fixture-main' if role=='main' else 'fixture-light')
+    value['model']=model
+    if routing is not None:value['routing']=routing
+    return value
+
+
+def proposal_record(task_id,revision,operation,candidate_value=None,*,record_id=None,status='proposed',origin='auto',token=None):
+    if origin=='auto':origin={key:copy.deepcopy(operation.get(key)) for key in ('id','provider_id','model','routing')}
+    record={'id':record_id or f"proposal-{operation['id']}",'task_id':task_id,'origin_revision':revision,
+            'created_at':'2026-01-01T00:00:00Z','status':'proposed','context_stamp':'c'*64,
+            'candidate':copy.deepcopy(candidate_value if candidate_value is not None else candidate()),
+            'generation_origin':copy.deepcopy(origin)}
+    record['proposal_token']=proposal_digest(record)
+    if status=='adopted':
+        record.update(status='adopted',applied_revision=revision+1,adopted_at='2026-01-02T00:00:00Z',
+                      selected_item_ids=['normal1'],added_case_ids=['case-x'],acknowledge_review=True)
+    if token is not None:record['proposal_token']=token
+    return record
+
+
+def paired_direct():
+    task={'id':'task-1','revision':2,'planning_runs':[
+        full_run('main-op',D1,'main',provider='fixture-main'),
+        full_run('light-op',D1,'light',provider='fixture-light')]}
+    ledger={'id':'task-1','excluded_history_present':False,'entries':[
+        row('main-entry','main-op',provider_id='fixture-main'),
+        row('light-entry','light-op',provider_id='fixture-light')]}
+    return task,ledger
+
+
+def paired_proposals(task,main_value=None,light_value=None):
+    return [proposal_record('task-1',2,task['planning_runs'][0],main_value),
+            proposal_record('task-1',2,task['planning_runs'][1],light_value)]
+
+
+def test_candidate_comparison_direct_compares_counts_without_mutating_inputs():
+    task,ledger=paired_direct()
+    main_value=candidate_cases([item_case('主一','共享A',manual('同规则')),item_case('主二','PRIVATE-ONLY主',manual('同规则'))],
+                               [{'question':'Q1','recommendation':'R1'}])
+    light_value=candidate_cases([item_case('轻一','共享A',manual('同规则')),item_case('轻二','共享B',manual('不同规则'))],
+                                [{'question':'Q2','recommendation':'R2'},{'question':'Q3','recommendation':'R3'}])
+    proposals=paired_proposals(task,main_value,light_value)
+    before=(copy.deepcopy(task),copy.deepcopy(ledger),copy.deepcopy(proposals))
+    value=compare(task,ledger,proposals=proposals)
+    group=value['groups'][0];comparison=group['candidate_comparison']
+    assert comparison=={'status':'compared','reason':None,'main_samples':2,'light_samples':2,
+                        'only_main':1,'only_light':1,'same_input_same_rule':1,'same_input_rule_changed':0,
+                        'main_open_issues':1,'light_open_issues':2,'main_route':'main','light_route':'light'}
+    assert (task,ledger,proposals)==before
+    assert value['business_quality_verified'] is False and value['savings_verified'] is False
+    text=json.dumps(value,ensure_ascii=False)
+    assert 'PRIVATE-ONLY主' not in text and '共享' not in text and 'fixture-main' not in text and 'fixture-light' not in text
+    assert 'fixture-model' not in text and 'proposal-main-op' not in text and 'proposal-light-op' not in text
+
+
+def ambiguous_candidate():
+    value=candidate_cases([item_case('duplicate-a','重复输入',manual('规则一')),item_case('duplicate-b','重复输入',manual('规则二'))])
+    value['items'][0]['id']='duplicate_a';value['items'][1]['id']='duplicate_b'
+    return value
+
+
+@pytest.mark.parametrize('reason,mutate',[
+    ('ambiguous_inputs',lambda rec:(rec.__setitem__('candidate',ambiguous_candidate()),
+                                   rec.__setitem__('proposal_token',proposal_digest({k:v for k,v in rec.items() if k!='proposal_token'})))),
+    ('duplicate_record',None),
+    ('missing_record',None),
+    ('legacy_record',None),
+    ('corrupt_record',None),
+    ('mismatch',None),
+])
+def test_candidate_comparison_not_compared_reasons_keep_existing_usage(reason,mutate):
+    task,ledger=paired_direct()
+    main_value=candidate_cases([item_case('主','共享输入')]);light_value=candidate_cases([item_case('轻','共享输入')])
+    proposals=paired_proposals(task,main_value,light_value)
+    if reason=='duplicate_record':proposals.append(proposal_record('task-1',2,task['planning_runs'][0],main_value,record_id='duplicate-main'))
+    elif reason=='missing_record':proposals.pop(0)
+    elif reason=='legacy_record':proposals[0]=proposal_record('task-1',2,task['planning_runs'][0],main_value,origin=None)
+    elif reason=='corrupt_record':
+        proposals[0]['candidate']['items'][0]['case']['expectation']['description']='未更新原摘要'
+    elif reason=='mismatch':proposals[0]['generation_origin']['provider_id']='fixture-other'
+    elif reason=='ambiguous_inputs':mutate(proposals[0])
+    value=compare(task,ledger,proposals=proposals)
+    group=value['groups'][0];comparison=group['candidate_comparison']
+    assert comparison['status']=='not_compared' and comparison['reason']==reason
+    for key in ('main_samples','light_samples','only_main','only_light','same_input_same_rule','same_input_rule_changed',
+                'main_open_issues','light_open_issues','main_route','light_route'):
+        assert comparison[key] is None
+    assert group['main']['metrics']['calls']==1 and group['light']['metrics']['calls']==1
+    assert group['main']['metrics']['tokens']['total']=={'known':12,'missing':0}
+    assert group['light']['metrics']['tokens']['total']=={'known':12,'missing':0}
+    assert 'fixture-other' not in json.dumps(value,ensure_ascii=False)
+
+
+def test_candidate_comparison_missing_legacy_duplicate_mismatch_corrupt_variants():
+    task,ledger=paired_direct()
+    main_value=candidate_cases([item_case('主','共享输入')]);light_value=candidate_cases([item_case('轻','共享输入')])
+    main_record=proposal_record('task-1',2,task['planning_runs'][0],main_value)
+    light_record=proposal_record('task-1',2,task['planning_runs'][1],light_value)
+    def check(records,expected):
+        value=compare(task,ledger,proposals=records)
+        assert value['groups'][0]['candidate_comparison']['status']=='not_compared'
+        assert value['groups'][0]['candidate_comparison']['reason']==expected
+    check([light_record],'missing_record')
+    legacy=proposal_record('task-1',2,task['planning_runs'][0],main_value,origin=None)
+    check([legacy,light_record],'legacy_record')
+    check([main_record,proposal_record('task-1',2,task['planning_runs'][0],main_value,record_id='other-main'),light_record],'duplicate_record')
+    for changes in ({'task_id':'other-task'},{'origin_revision':1}):
+        changed=copy.deepcopy(main_record);changed.update(changes)
+        check([changed,light_record],'mismatch')
+    for origin_change in ({'provider_id':'fixture-other'},{'model':'other-model'},{'routing':{'operation':'cases','selected_role':'main','policy_revision':2}}):
+        changed=copy.deepcopy(main_record);changed['generation_origin'].update(origin_change)
+        check([changed,light_record],'mismatch')
+    bad_token=copy.deepcopy(main_record);bad_token['proposal_token']='0'*64
+    check([bad_token,light_record],'corrupt_record')
+    bad_candidate=proposal_record('task-1',2,task['planning_runs'][0],{'schema_version':1,'items':[],'open_issues':[],'notes':''})
+    check([bad_candidate,light_record],'corrupt_record')
+    extra=copy.deepcopy(main_record);extra['unexpected-later-field']=True
+    check([extra,light_record],'corrupt_record')
+    # Adopted records verify against original fields only; altering later-added fields does not break verification.
+    adopted=proposal_record('task-1',2,task['planning_runs'][0],main_value,status='adopted')
+    adopted['selected_item_ids']=['later-change-ignored']
+    assert compare(task,ledger,proposals=[adopted,light_record])['groups'][0]['candidate_comparison']['status']=='compared'
+    wrong_token_record=proposal_record('task-1',2,task['planning_runs'][0],main_value)
+    wrong_token_record.update(status='adopted',applied_revision=3,adopted_at='2026-01-02T00:00:00Z',
+                              selected_item_ids=['normal1'],added_case_ids=['case-x'],acknowledge_review=True)
+    wrong_token_record['proposal_token']=proposal_digest({k:v for k,v in wrong_token_record.items() if k!='proposal_token'})
+    check([wrong_token_record,light_record],'corrupt_record')
+
+
+def test_candidate_comparison_not_paired_in_flight_no_or_multiple_success_and_limit():
+    task,ledger=paired_direct()
+    proposals=paired_proposals(task)
+    only_main={'id':'task-1','revision':2,'planning_runs':[task['planning_runs'][0]]}
+    only_main_ledger={'id':'task-1','entries':[row('main-entry','main-op',provider_id='fixture-main')]}
+    assert compare(only_main,only_main_ledger,proposals=proposals)['groups'][0]['candidate_comparison']['reason']=='not_paired'
+    assert compare(only_main,only_main_ledger,proposals=proposals)['groups'][0]['candidate_comparison']['status']=='not_compared'
+
+    active=copy.deepcopy(task);active['planning_runs'].append(full_run('light-active',D1,'light',status='running',provider='fixture-light'))
+    value=compare(active,ledger,proposals=proposals)
+    group=value['groups'][0]
+    assert group['candidate_comparison']['reason']=='in_flight' and group['light']['active']==1
+    assert group['light']['metrics']['calls']==1
+
+    pending_ledger=copy.deepcopy(ledger)
+    pending_ledger['entries'].append(row('light-reserved','light-op',provider_id='fixture-light',status='reserved',
+                                         charged_usd=None,reserved_usd='0.3',usage=None,elapsed_seconds=None))
+    value=compare(task,pending_ledger,proposals=proposals)
+    group=value['groups'][0]
+    assert group['candidate_comparison']['reason']=='in_flight' and group['light']['metrics']['pending']==1
+
+    no_success=copy.deepcopy(task)
+    for operation in no_success['planning_runs']:operation['status']='paused'
+    value=compare(no_success,ledger,proposals=proposals)
+    group=value['groups'][0]
+    assert group['paired'] is True and group['candidate_comparison']['reason']=='no_success'
+    assert group['main']['succeeded']==group['light']['succeeded']==0
+
+    multiple=copy.deepcopy(task)
+    multiple['planning_runs'].append(full_run('main-second',D1,'main',provider='fixture-main'))
+    multiple_ledger=copy.deepcopy(ledger)
+    multiple_ledger['entries'].append(row('main-second-entry','main-second',provider_id='fixture-main'))
+    value=compare(multiple,multiple_ledger,proposals=proposals)
+    group=value['groups'][0]
+    assert group['candidate_comparison']['reason']=='multiple_success' and group['main']['succeeded']==2
+    assert group['main']['metrics']['calls']==2 and group['light']['metrics']['calls']==1
+
+    original_limit=comparison_module.MAX_PROPOSALS
+    try:
+        comparison_module.MAX_PROPOSALS=1
+        value=compare(task,ledger,proposals=proposals)
+        assert value['groups'][0]['candidate_comparison']['reason']=='limit_exceeded'
+        assert value['groups'][0]['main']['metrics']['calls']==1
+    finally:
+        comparison_module.MAX_PROPOSALS=original_limit
+
+
+def test_api_route_ignores_foreign_task_proposals_and_malformed_foreign_origins(client,monkeypatch):
+    t,p,light=setup(client)
+    value=candidate_cases([item_case('主样例','同一问题')])
+    async def model(selected,key,messages,**kwargs):
+        return json.dumps(value),USAGE
+    monkeypatch.setattr(main,'call_model',model)
+    assert generate(client,t).status_code==200
+    assert enable(client,t,light).status_code==200
+    assert generate(client,t).status_code==200
+    raw_task=copy.deepcopy(main.store.get('task',t['id']))
+    case_ops=[run for run in raw_task['planning_runs'] if run.get('kind')=='cases']
+    assert len(case_ops)==2
+    foreign=[]
+    for index in range(2001):
+        record={'id':f'foreign-proposal-{index}','task_id':'foreign-task','origin_revision':2,
+                'status':'proposed','generation_origin':{'id':case_ops[0]['id'] if index==1 else [] if index==0 else f'foreign-op-{index}'},
+                'proposal_token':'0'*64,'candidate':{}}
+        foreign.append(('case_proposal',record['id'],record))
+    main.store.put_many(foreign)
+    response=read(client,t);assert response.status_code==200,response.text
+    payload=response.json();assert payload['groups'][0]['paired'] is True
+    comparison=payload['groups'][0]['candidate_comparison']
+    assert comparison['status']=='compared' and comparison['same_input_same_rule']==1
+    assert comparison['main_samples']==comparison['light_samples']==1
+    own=[r for r in main.store.list('case_proposal') if r.get('task_id')==t['id']]
+    assert len(own)==2 and all(r['generation_origin']['id'] in {op['id'] for op in case_ops} for r in own)
+    assert 'foreign-proposal' not in response.text and 'foreign-task' not in response.text
