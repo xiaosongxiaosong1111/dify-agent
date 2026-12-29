@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel,ConfigDict,StrictInt,StrictBool,StrictStr,Field
 from .run_input_transport import validate,AmbiguousInput
 from .plan_drafts import inspect_text
-from .intake import validate_review,ReviewContractError
+from .intake import validate_review,ReviewContractError,UnsentEvidenceError
 
 
 class CandidateRoute(APIRoute):
@@ -86,6 +86,8 @@ class SavedIntake:
         attempt=attempts[index]
         if not isinstance(attempt,dict) or attempt.get('applied') is not False or attempt.get('response_truncated') is not False or not str(attempt.get('reason','')).startswith('模型需求检查未通过：'):
             raise HTTPException(422,'仅支持已完整返回、因需求契约拒绝而未应用的候选；讨论、暂停、中断或截断记录不恢复。')
+        if attempt.get('rejection_code')==UnsentEvidenceError.rejection_code:
+            raise HTTPException(422,'该候选曾因引用本轮未实际发送或未提供的原文而被拒绝，不能通过保存候选预览或恢复绕过；请按本轮实际提供的来源重新检查或到需求页逐项人工复核。')
         if type(attempt.get('revision')) is not int or attempt['revision']!=task['revision']:
             raise HTTPException(409,'候选属于旧修订，不能覆盖当前需求；请按当前说明正常复核。')
         cutoff=stamp(attempt.get('created_at'));users=[]

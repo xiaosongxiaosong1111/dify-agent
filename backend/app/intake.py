@@ -11,6 +11,11 @@ class ReviewContractError(ValueError):
     """Only deterministic, non-model-authored review diagnostics may use this type."""
 
 
+class UnsentEvidenceError(ReviewContractError):
+    """Evidence was saved locally but not visible in sources actually provided this round."""
+    rejection_code='source_evidence_not_sent'
+
+
 def model_review_outline(task):
     """Give the model exact current identifiers instead of asking it to infer them."""
     return {
@@ -169,7 +174,36 @@ def _missing_source_detail(ref):
         return f'来源缺失：字段「{BASE[ref["id"]][0]}」在本轮更新前没有已保存的非空原文，本轮requirements_patch不能作为证据'
     return '来源缺失：所选来源不在程序实际提供的来源中；requirement仅可引用更新前已保存非空且在intake_sources中实际提供的字段，本轮requirements_patch不能自证'
 
-def validate_review(task,value,*,evidence_task=None,sent_materials=None):
+def _unsent_error(detail):return UnsentEvidenceError(f'需求来源引文不存在（{detail}）。{_SOURCE_EVIDENCE_HINT}')
+
+def _sent_excerpt(sent_sources,kind,sid,quote):
+    for row in sent_sources or []:
+        if not isinstance(row,dict) or row.get('kind')!=kind or row.get('id')!=sid:continue
+        text=row.get('text')
+        if isinstance(text,str) and text and row.get('excerpt_provided',True) and quote in text:return True
+    return False
+
+def _history_message_sent(ref,sent_sources,history_summary,task):
+    quote=ref['quote']
+    if sent_sources is not None and _sent_excerpt(sent_sources,'message',ref['id'],quote):return True
+    if not isinstance(history_summary,dict):return False
+    messages=task.get('messages',[]) if isinstance(task,dict) else []
+    if not isinstance(messages,list):return False
+    for entry in history_summary.get('entries',[]) or []:
+        if not isinstance(entry,dict) or entry.get('role')!='user' or entry.get('source_id')!=ref['id']:continue
+        index=entry.get('history_index');length=entry.get('included_length')
+        if type(index) is not int or not 0<=index<len(messages) or ref['id']!=str(index):continue
+        message=messages[index]
+        if not requirement_user(message):continue
+        content=message.get('content')
+        if not isinstance(content,str) or type(length) is not int or not 0<length<=len(content):continue
+        if quote in content[:length]:return True
+    return False
+
+def _decision_sent(ref,sent_sources):
+    return _sent_excerpt(sent_sources,'decision',ref['id'],ref['quote'])
+
+def validate_review(task,value,*,evidence_task=None,sent_materials=None,sent_sources=None,history_summary=None):
     if not isinstance(value,dict):raise ReviewContractError('intake_review 必须是 JSON 对象。')
     exact=('schema_version','checks','questions')
     missing=[key for key in exact if key not in value]
@@ -194,6 +228,11 @@ def validate_review(task,value,*,evidence_task=None,sent_materials=None):
             if not ref['quote'].strip():raise _source_error('引文为空：已有来源，但引文为空，不能作为明确依据')
             if len(ref['quote'])>3000:raise _source_error('引文超过3000字：已有来源，但引文超过允许长度，不能作为明确依据')
             if ref['quote'] not in source:raise _source_error('引文不逐字：已有来源，但引文不是该来源原文的逐字片段')
+            if ref['kind']=='message' and (sent_sources is not None or history_summary is not None):
+                if not _history_message_sent(ref,sent_sources,history_summary,evidence_task if evidence_task is not None else task):
+                    raise _unsent_error('来源未发送：所选 message 原话在本轮实际发送的来源片段和历史记录中均不可见（可能只发送了前缀、未纳入历史或非原始用户消息），不能引用未发送部分')
+            if ref['kind']=='decision' and sent_sources is not None and not _decision_sent(ref,sent_sources):
+                raise _unsent_error('来源未发送：所选 decision 裁定本轮未实际发送正文（超出最近16条或共享上下文限额），不能引用未发送内容')
         if key in BASE and row['status']=='complete' and any(g['topic']==key for g in base_gaps(task)):raise ReviewContractError('空白／拟议字段不能标记为已明确。')
     questions=value['questions'];asked=set();gaps={r['topic'] for r in rows if r['status']=='needs_input'}
     if not isinstance(questions,list) or len(questions)>3 or (gaps and not questions) or (not gaps and questions):raise ReviewContractError('有缺口时应给 1—3 个优先问题，已齐全时不能仍有待答问题。')
@@ -210,7 +249,7 @@ def validate_review(task,value,*,evidence_task=None,sent_materials=None):
                 if ref['kind']!='material':continue
                 excerpt=sent.get(ref['id'])
                 if excerpt is None or ref['quote'] not in excerpt:
-                    raise ReviewContractError(f'需求来源引文不在本次实际发送给模型的材料片段中（主题「{row["topic"]}」，材料ID：{ref["id"]}）。该材料可能被省略、截断或超出本次上下文上限；请拆分材料或到需求页逐项人工核对，不会自动重试。')
+                    raise UnsentEvidenceError(f'需求来源引文不在本次实际发送给模型的材料片段中（主题「{row["topic"]}」，材料ID：{ref["id"]}）。该材料可能被省略、截断或超出本次上下文上限；请拆分材料或到需求页逐项人工核对，不会自动重试。')
     return copy.deepcopy(value)
 
 def summary(task):

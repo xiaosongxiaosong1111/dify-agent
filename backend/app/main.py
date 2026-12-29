@@ -998,7 +998,7 @@ async def send_message(item_id: str, payload: Message):
                 raise ValueError("需求字段格式不正确")
             proposed=copy.deepcopy(task)
             proposed["requirements"].update({k:v.strip() for k,v in patch.items() if v.strip()})
-            intake_review=validate_intake(proposed,result["intake_review"],evidence_task=task,sent_materials=materials) if "intake_review" in result else None
+            intake_review=validate_intake(proposed,result["intake_review"],evidence_task=task,sent_materials=materials,sent_sources=context["intake_sources"],history_summary=history_summary) if "intake_review" in result else None
     except (ProviderError, ValueError, PlanningStopped) as exc:
         with store.lock:
             current=get_task(item_id)
@@ -1012,7 +1012,9 @@ async def send_message(item_id: str, payload: Message):
                 if stopped:current["status"]="paused"
                 elif current["status"]=="interviewing":current["status"]=previous_status
             if "text" in locals():
-                current.setdefault("interview_attempts",[]).append({"revision":revision,"provider_id":provider["id"],"applied":False,"response_excerpt":text[:16000],"response_truncated":len(text)>16000,"usage":usage,"reason":note,"created_at":now()})
+                attempt={"revision":revision,"provider_id":provider["id"],"applied":False,"response_excerpt":text[:16000],"response_truncated":len(text)>16000,"usage":usage,"reason":note,"created_at":now()}
+                if getattr(exc,'rejection_code',None):attempt['rejection_code']=exc.rejection_code
+                current.setdefault("interview_attempts",[]).append(attempt)
             current["messages"].append({"role":"assistant","source":"system","content":note,"created_at":now(), "context_revision": revision, "result_revision": current["revision"]})
             return interview_progress.finish(current,interview_id,'paused' if stopped or current['status']=='paused' else 'failed',note)
     except BaseException:
