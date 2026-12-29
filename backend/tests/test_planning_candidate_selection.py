@@ -125,3 +125,122 @@ def test_preview_truncation_does_not_truncate_composed_draft(client):
     review = read(client, t).json(); chosen = next(c for c in review['changes'] if c['path'][-1] == 'system_prompt')
     assert chosen['after']['truncated'] and len(chosen['after']['text']) == 1200
     result = compose(client, t, review, [chosen['id']]).json(); assert json.loads(result['plan_text'])['nodes'][1]['config']['system_prompt'] == text
+
+
+def test_short_replacement_keeps_legacy_shape_without_diff_window():
+    rows = changes({'a': 'old'}, {'a': 'new'})
+    assert set(rows[0]) == {'path', 'operation', 'before', 'after', 'whole_list', '_after', '_has_after', 'id'}
+    added = changes({'a': 'x' * 1500}, {'a': 'x' * 1500, 'b': 'y' * 1500})
+    assert added[0]['operation'] == 'add' and added[0]['after']['truncated'] and 'diff_window' not in added[0]
+
+
+def test_truncated_replace_diff_window_handles_chinese_emoji_tail_and_exact_compose(client):
+    t, old, full = setup(client); current = main.store.get('task', t['id'])
+    base = '中😀' * 800; old_text = base + '旧尾'; new_text = base + '新尾'
+    current['workflow_plan']['nodes'][1]['config']['system_prompt'] = old_text
+    current['planning_runs'][-1]['last_candidate']['nodes'][1]['config']['system_prompt'] = new_text
+    main.store.put('task', t['id'], current); before = snapshot()
+    r = read(client, t); assert r.status_code == 200, r.text
+    review = r.json(); chosen = next(c for c in review['changes'] if c['path'][-1] == 'system_prompt')
+    assert chosen['before']['truncated'] and chosen['after']['truncated']
+    assert len(chosen['before']['text']) == 1200 and len(chosen['after']['text']) == 1200
+    old_json = json.dumps(old_text, ensure_ascii=False, separators=(',', ':'))
+    new_json = json.dumps(new_text, ensure_ascii=False, separators=(',', ':'))
+    w = chosen['diff_window']; assert w['before_length'] == len(old_json) and w['after_length'] == len(new_json)
+    assert w['first_difference'] == w['common_prefix'] == 1 + len(base)
+    assert w['common_suffix'] == len('尾"')
+    assert w['before']['middle_length'] == w['after']['middle_length'] == 1
+    assert w['before']['different'] == '旧' and w['after']['different'] == '新'
+    assert w['before']['prefix_omitted'] and not w['before']['suffix_omitted'] and not w['before']['different_omitted']
+    assert len(w['before']['prefix']) == 80 and w['before']['prefix'] == base[-80:]
+    assert w['before']['suffix'] == w['after']['suffix'] == '尾"'
+    assert '完整原文' in w['note'] and '逐项' in w['note'] and '相同内容' in w['note']
+    assert base not in r.text and old_text not in r.text and new_text not in r.text and len(r.text) < 20000
+    result = compose(client, t, review, [chosen['id']]); assert result.status_code == 200, result.text
+    assert json.loads(result.json()['plan_text'])['nodes'][1]['config']['system_prompt'] == new_text
+    assert snapshot() == before
+
+
+def test_truncated_diff_window_marks_pure_add_and_remove(client):
+    t, old, full = setup(client); current = main.store.get('task', t['id'])
+    base = '中😀' * 800
+    current['workflow_plan']['nodes'][1]['config']['system_prompt'] = base
+    current['planning_runs'][-1]['last_candidate']['nodes'][1]['config']['system_prompt'] = base + '加'
+    main.store.put('task', t['id'], current)
+    review = read(client, t).json(); chosen = next(c for c in review['changes'] if c['path'][-1] == 'system_prompt')
+    w = chosen['diff_window']
+    assert w['before']['middle_length'] == 0 and w['before']['different'] == ''
+    assert w['after']['middle_length'] == 1 and w['after']['different'] == '加'
+    assert w['common_prefix'] == len(json.dumps(base, ensure_ascii=False, separators=(',', ':'))) - 1
+    current = main.store.get('task', t['id'])
+    current['workflow_plan']['nodes'][1]['config']['system_prompt'] = base + '删'
+    current['planning_runs'][-1]['last_candidate']['nodes'][1]['config']['system_prompt'] = base
+    main.store.put('task', t['id'], current)
+    review = read(client, t).json(); chosen = next(c for c in review['changes'] if c['path'][-1] == 'system_prompt')
+    w = chosen['diff_window']
+    assert w['after']['middle_length'] == 0 and w['after']['different'] == ''
+    assert w['before']['middle_length'] == 1 and w['before']['different'] == '删'
+    result = compose(client, t, review, [chosen['id']]).json()
+    assert json.loads(result['plan_text'])['nodes'][1]['config']['system_prompt'] == base
+
+
+def test_truncated_diff_window_bounds_long_span_and_reports_omission(client):
+    t, old, full = setup(client); current = main.store.get('task', t['id'])
+    old_text = '前' + '甲' * 3000 + '后'; new_text = '前' + '乙' * 3000 + '后'
+    current['workflow_plan']['nodes'][1]['config']['system_prompt'] = old_text
+    current['planning_runs'][-1]['last_candidate']['nodes'][1]['config']['system_prompt'] = new_text
+    main.store.put('task', t['id'], current)
+    r = read(client, t); assert r.status_code == 200, r.text
+    review = r.json(); chosen = next(c for c in review['changes'] if c['path'][-1] == 'system_prompt'); w = chosen['diff_window']
+    assert w['common_prefix'] == 2 and w['common_suffix'] == 2
+    assert w['before']['middle_length'] == w['after']['middle_length'] == 3000
+    assert w['before']['different_omitted'] and w['after']['different_omitted']
+    assert len(w['before']['different']) == len(w['after']['different']) == 160
+    assert w['before']['different'] == '甲' * 160 and w['after']['different'] == '乙' * 160
+    for side in ('before', 'after'):
+        assert len(w[side]['prefix']) <= 80 and len(w[side]['suffix']) <= 80
+        assert not w[side]['prefix_omitted'] and w[side]['prefix'] == '"前'
+        assert not w[side]['suffix_omitted'] and w[side]['suffix'] == '后"'
+    assert len(r.text) < 20000 and '甲' * 1300 not in r.text and '乙' * 1300 not in r.text
+    result = compose(client, t, review, [chosen['id']]).json()
+    assert json.loads(result['plan_text'])['nodes'][1]['config']['system_prompt'] == new_text
+
+
+def test_truncated_whole_list_keeps_group_and_diff_window(client):
+    t, old, full = setup(client); current = main.store.get('task', t['id'])
+    base = '中😀' * 800
+    current['workflow_plan']['nodes'][0]['config']['variables'][0]['label'] = base + '旧'
+    current['planning_runs'][-1]['last_candidate']['nodes'][0]['config']['variables'] = copy.deepcopy(current['workflow_plan']['nodes'][0]['config']['variables'])
+    current['planning_runs'][-1]['last_candidate']['nodes'][0]['config']['variables'][0]['label'] = base + '新'
+    main.store.put('task', t['id'], current)
+    review = read(client, t).json(); chosen = next(c for c in review['changes'] if c['path'][-2:] == ['config', 'variables'])
+    assert chosen['whole_list'] and chosen['operation'] == 'replace'
+    assert chosen['path'][-1] == 'variables' and chosen['before']['truncated'] and chosen['after']['truncated']
+    w = chosen['diff_window']; assert w['before']['different'] == '旧' and w['after']['different'] == '新'
+    result = compose(client, t, review, [chosen['id']]).json()
+    assert json.loads(result['plan_text'])['nodes'][0]['config']['variables'][0]['label'] == base + '新'
+
+
+def test_diff_window_uses_sorted_object_keys_without_changing_values_order_or_id():
+    from app.dsl_roundtrip import digest
+    old = {'values': [{'a': 1, 'b': 'x' * 1500 + 'ok'}]}
+    new = {'values': [{'b': 'x' * 1500 + 'changed', 'a': 1}]}
+    rows = changes(old, new); assert len(rows) == 1
+    row = rows[0]
+    assert row['path'] == ['values'] and row['whole_list'] and row['operation'] == 'replace'
+    assert row['before']['truncated'] and row['after']['truncated']
+    w = row['diff_window']
+    expected_prefix = '[{"a":1,"b":"' + 'x' * 1500
+    assert len(expected_prefix) == 1513
+    assert w['common_prefix'] == w['first_difference'] == len(expected_prefix)
+    assert w['before']['different'] == 'ok' and w['after']['different'] == 'changed'
+    assert w['common_suffix'] == len('"}]')
+    assert w['before']['prefix'] == expected_prefix[-80:]
+    assert row['before']['text'].startswith('[{"a":1,"b":"')
+    assert row['after']['text'].startswith('[{"a":1,"b":"')
+    assert '排序' in w['note'] and '不是原文件偏移' in w['note']
+    assert row['_after'] is new['values']
+    assert list(old['values'][0]) == ['a', 'b'] and list(new['values'][0]) == ['b', 'a']
+    assert row['_after'] == [{'b': 'x' * 1500 + 'changed', 'a': 1}]
+    assert row['_after'][0]['a'] == 1 and row['_after'][0]['b'] == 'x' * 1500 + 'changed'
+    assert row['id'] == digest({'path': ['values'], 'old': old['values'], 'new': new['values'], 'has_old': True, 'has_new': True})
