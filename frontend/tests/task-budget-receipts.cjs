@@ -1,7 +1,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const ts=require('../node_modules/typescript');
 require.extensions['.ts']=(module,filename)=>module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,filename);
-const {acceptBudgetSnapshot,canonicalMoney,mergeBudgetForm,mergeManualDrafts,sameMoney,validBudgetSnapshot,validBudgetWriteReceipt}=require('../src/taskBudgetReceipt.ts');
+const {acceptBudgetSnapshot,budgetSnapshotChanged,canonicalMoney,mergeBudgetForm,mergeManualDrafts,sameMoney,validBudgetSnapshot,validBudgetWriteReceipt}=require('../src/taskBudgetReceipt.ts');
 let passed=0;
 function check(fn){fn();passed++}
 const clone=value=>JSON.parse(JSON.stringify(value));
@@ -171,5 +171,45 @@ check(()=>{
  assert.deepEqual(Object.keys(allKept).sort(),['e1','e3']);
  assert.equal(allKept.e1.cost,'0.5');assert.equal(allKept.e1.ack,false);
  assert.deepEqual(mergeManualDrafts(manual,snapshot({entries:[settledEntry()],unknown_count:0}),false),{});
+});
+check(()=>{
+ assert.equal(budgetSnapshotChanged(null,snapshot()),true);
+ const base=snapshot();
+ assert.equal(budgetSnapshotChanged(base,clone(base)),false);
+ assert.equal(budgetSnapshotChanged(base,snapshot({known_estimated_usd:'0.100',remaining_estimated_usd:'13.90',held_estimated_usd:'1.00'})),false);
+ for(const patch of [
+  {policy_revision:3},
+  {limit_usd:'20'},
+  {remaining_estimated_usd:'14'},
+  {known_estimated_usd:'0.2'},
+  {held_estimated_usd:'2'},
+  {unknown_count:0,entries:[settledEntry()]},
+  {pending_count:1,unknown_count:1,entries:[unknownEntry(),settledEntry(),unknownEntry({id:'e3',status:'reserved',reserved_usd:'1'})]},
+  {excluded_history_present:true},
+  {excluded_dify_run_records:2},
+  {policy_history:[...snapshot().policy_history,{before:'15',after:'21',note:'调整',created_at:'2026-12-29T00:00:03Z'}]},
+ ])assert.equal(budgetSnapshotChanged(base,snapshot(patch)),true,JSON.stringify(patch));
+});
+
+check(()=>{
+ const edited={limit:'21',enable:true,note:'调高上限',ack:true,historyAck:true,dirty:true};
+ const copy=clone(edited);
+ const same=snapshot({known_estimated_usd:'0.2',remaining_estimated_usd:'14'});
+ const revoked=mergeBudgetForm(edited,2,same,true,true);
+ assert.deepEqual(edited,copy);
+ assert.deepEqual(revoked.form,{limit:'21',enable:true,note:'调高上限',ack:false,historyAck:false,dirty:true});
+ assert.equal(revoked.policyChanged,false);assert.equal(revoked.needsRecheck,true);
+ const kept=mergeBudgetForm(edited,2,snapshot(),true,false);
+ assert.deepEqual(kept.form,edited);assert.equal(kept.needsRecheck,false);
+ const clean={limit:'15',enable:true,note:'',ack:false,historyAck:true,dirty:false};
+ const cleanRevoked=mergeBudgetForm(clean,2,same,false,true);
+ assert.equal(cleanRevoked.form.ack,false);assert.equal(cleanRevoked.form.historyAck,false);
+ const manual={e1:{cost:'0.5',note:'第一项',ack:true},e3:{cost:'0.75',note:'第三项',ack:true}};
+ const nextManual={e1:{cost:'0.5',note:'第一项',ack:false},e3:{cost:'0.75',note:'第三项',ack:false}};
+ assert.deepEqual(mergeManualDrafts(manual,snapshot({unknown_count:2,entries:[unknownEntry(),settledEntry(),unknownEntry({id:'e3',reserved_usd:'0.75'})]}),true),nextManual);
+ const ready=revoked.form;
+ assert.equal(ready.dirty&&!ready.ack&&ready.note.trim()!=='',true);
+ const reacked={...ready,ack:true};
+ assert.equal(reacked.dirty&&reacked.ack&&reacked.note.trim()!=='',true);
 });
 console.log(JSON.stringify({passed,failed:0}));

@@ -2,7 +2,7 @@ import {useOwnedActivity} from './useActivityOwnership';
 import {useEffect,useRef,useState,lazy,Suspense} from 'react';
 import {usdText as amount} from './MoneyText';
 import CaseRouteComparisonPanel from './CaseRouteComparisonPanel';
-import {acceptBudgetSnapshot,mergeBudgetForm,mergeManualDrafts,validBudgetWriteReceipt,type Budget,type BudgetForm,type BudgetWriteExpectation,type ManualBillDraft} from './taskBudgetReceipt';
+import {acceptBudgetSnapshot,budgetSnapshotChanged,mergeBudgetForm,mergeManualDrafts,validBudgetWriteReceipt,type Budget,type BudgetForm,type BudgetWriteExpectation,type ManualBillDraft} from './taskBudgetReceipt';
 const AssistantUsageGroups=lazy(()=>import('./AssistantUsageGroups'));
 async function readJson(url:string,method:string,body:unknown,signal:AbortSignal):Promise<{ok:boolean;status:number;data:unknown;json:boolean}>{
  const r=await fetch(url,{method,headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined,cache:'no-store',signal});
@@ -49,16 +49,26 @@ export default function TaskBudgetPanel({taskId,revision,blocked,refreshKey,onDi
    if(seq===readInFlightRef.current){readInFlightRef.current=null;if(gen===genRef.current){activeControllerRef.current=null;setLoading(false)}}
   }
  };
- const applySnapshot=(next:Budget,options?:{unlock?:boolean})=>{
-  const manualNow=manualRef.current,hasManual=Object.keys(manualNow).length>0,merged=mergeBudgetForm(formRef.current,prevPolicyRef.current,next,hasManual);
-  const nextManual=mergeManualDrafts(manualNow,next,merged.policyChanged&&hasManual);
+ const applySnapshot=(next:Budget,options?:{unlock?:boolean;mode?:'refresh'|'poll'|'explicit'})=>{
+  const manualNow=manualRef.current,hasManual=Object.keys(manualNow).length>0;
+  const policyChanged=prevPolicyRef.current!==null&&prevPolicyRef.current!==next.policy_revision;
+  const changed=budgetSnapshotChanged(budgetRef.current,next);
+  const revoke=!!options?.unlock||changed;
+  if(options?.mode==='poll'&&!revoke){
+   setBudget(next);prevPolicyRef.current=next.policy_revision;
+   setError('');
+   return;
+  }
+  const merged=mergeBudgetForm(formRef.current,prevPolicyRef.current,next,hasManual,revoke);
+  const nextManual=mergeManualDrafts(manualNow,next,revoke&&hasManual);
   setBudget(next);prevPolicyRef.current=next.policy_revision;setForm(merged.form);setManual(nextManual);
-  onDirty(merged.form.dirty||Object.keys(nextManual).length>0);
+  const draftsKept=merged.form.dirty||Object.keys(nextManual).length>0;
+  onDirty(draftsKept);
   setError('');
   if(options?.unlock)setWriteLocked(false);
-  const needsRecheck=merged.needsRecheck||(merged.policyChanged&&hasManual);
-  if(needsRecheck)setNotice('预算策略版本已变化，草稿保留但原确认已失效；请重新核对后再保存或登记。');
-  else if(options?.unlock&&(merged.form.dirty||Object.keys(nextManual).length>0))setNotice('已重新读取预算；未保存草稿保留，原确认已失效，请重新核对后再提交。');
+  if(policyChanged&&draftsKept)setNotice('预算策略版本已变化，草稿保留但原确认已失效；请重新核对后再保存或登记。');
+  else if(options?.unlock&&draftsKept)setNotice('已重新读取预算；未保存草稿保留，原确认已失效，请重新核对后再提交。');
+  else if(changed&&draftsKept)setNotice('预算余额或账本已变化，草稿保留但原确认已失效；请重新核对后再提交或登记。');
   else setNotice('');
  };
  const runRead=async(mode:'refresh'|'poll'|'explicit')=>{
@@ -80,7 +90,7 @@ export default function TaskBudgetPanel({taskId,revision,blocked,refreshKey,onDi
    setNotice('');
    return;
   }
-  applySnapshot(result.budget,{unlock:mode==='explicit'});
+  applySnapshot(result.budget,{unlock:mode==='explicit',mode});
  };
  useEffect(()=>{
   const scope=`${taskId}:${revision}`;

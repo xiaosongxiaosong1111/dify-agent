@@ -103,6 +103,19 @@ export function acceptBudgetSnapshot(v:unknown,taskId:string,revision:number,pre
  return previousPolicyRevision===null||v.policy_revision>=previousPolicyRevision;
 }
 
+/** True when policy, limit, balance, used, reserved, unknown/pending counts or excluded history changed. */
+export function budgetSnapshotChanged(previous:Budget|null,next:Budget):boolean{
+ if(!previous)return true;
+ return previous.policy_revision!==next.policy_revision
+  ||!sameMoney(previous.limit_usd,next.limit_usd)
+  ||!sameMoney(previous.remaining_estimated_usd,next.remaining_estimated_usd)
+  ||!sameMoney(previous.known_estimated_usd,next.known_estimated_usd)
+  ||!sameMoney(previous.held_estimated_usd,next.held_estimated_usd)
+  ||previous.unknown_count!==next.unknown_count||previous.pending_count!==next.pending_count
+  ||previous.excluded_history_present!==next.excluded_history_present||previous.excluded_dify_run_records!==next.excluded_dify_run_records
+  ||previous.policy_history.length!==next.policy_history.length;
+}
+
 export function validBudgetWriteReceipt(v:unknown,expected:BudgetWriteExpectation):boolean{
  if(!validBudgetBase(v))return false;
  if(v.id!==expected.taskId||v.task_revision!==expected.taskRevision||v.policy_revision!==expected.policyRevision+1)return false;
@@ -118,10 +131,12 @@ export function validBudgetWriteReceipt(v:unknown,expected:BudgetWriteExpectatio
  return !!reconciliation&&reconciliation.source==='user_declared_bill'&&reconciliation.note===expected.note.trim()&&sameMoney(reconciliation.actual_cost_usd,expected.actualCostUsd)&&sameMoney(reconciliation.previous_reserved_usd,expected.previousReservedUsd);
 }
 
-export function mergeBudgetForm(current:BudgetForm,previousPolicyRevision:number|null,next:Budget,hasManualDrafts:boolean):{form:BudgetForm;policyChanged:boolean;needsRecheck:boolean}{
+export function mergeBudgetForm(current:BudgetForm,previousPolicyRevision:number|null,next:Budget,hasManualDrafts:boolean,revoke=false):{form:BudgetForm;policyChanged:boolean;needsRecheck:boolean}{
  const policyChanged=previousPolicyRevision!==null&&previousPolicyRevision!==next.policy_revision;
- if(current.dirty)return {form:{...current,ack:policyChanged?false:current.ack,historyAck:policyChanged?false:current.historyAck},policyChanged,needsRecheck:policyChanged};
- if(previousPolicyRevision===null||policyChanged)return {form:{limit:next.limit_usd??'5',enable:next.limit_usd!==null,note:'',ack:false,historyAck:false,dirty:false},policyChanged,needsRecheck:policyChanged&&hasManualDrafts};
+ const invalidate=policyChanged||revoke;
+ if(current.dirty)return {form:{...current,ack:invalidate?false:current.ack,historyAck:invalidate?false:current.historyAck},policyChanged,needsRecheck:invalidate};
+ if(previousPolicyRevision===null||policyChanged)return {form:{limit:next.limit_usd??'5',enable:next.limit_usd!==null,note:'',ack:false,historyAck:false,dirty:false},policyChanged,needsRecheck:invalidate&&hasManualDrafts};
+ if(revoke)return {form:{...current,limit:next.limit_usd??'5',enable:next.limit_usd!==null,ack:false,historyAck:false},policyChanged,needsRecheck:hasManualDrafts};
  return {form:{...current,limit:next.limit_usd??'5',enable:next.limit_usd!==null},policyChanged:false,needsRecheck:false};
 }
 
