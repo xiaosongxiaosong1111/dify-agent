@@ -425,3 +425,98 @@ def test_legacy_reference_fallback_receipt_change_during_export_is_rejected(clie
     assert len(snapshots) == 1
     assert main.get_task(task['id']) == snapshots[0]
     assert main.store.list('dsl_reference') == references
+
+
+@pytest.mark.parametrize('change', ['connection_revision', 'workspace', 'deleted'])
+def test_online_identity_change_during_export_rejected_without_reference_or_retry(client, monkeypatch, change):
+    task, root = prepared(client)
+    env = main.store.get('environment', task['environment_id'])
+    env['console_workspace_id'] = 'workspace-original-id'
+    main.store.put('environment', env['id'], env)
+    calls = []
+    async def initial(self, appid):
+        calls.append(appid)
+        return yaml.safe_dump(changed(root), allow_unicode=True)
+    monkeypatch.setattr(DifyClient, 'export_dsl', initial)
+    response = client.post(f"/api/tasks/{task['id']}/dsl-reference", json={'revision': task['revision']})
+    assert response.status_code == 200, response.text
+    task = post_edit(client, response.json()['task'])
+    old_reference = main.store.get('dsl_reference', task['dsl_reference']['id'])
+    before = copy.deepcopy(main.get_task(task['id']))
+    references = copy.deepcopy(main.store.list('dsl_reference'))
+    calls.clear()
+    replacement = 'workspace-replacement-id'
+    async def exported(self, appid):
+        calls.append(appid)
+        current = main.store.get('environment', env['id'])
+        if change == 'connection_revision':
+            current['connection_revision'] = 'same-origin-new-revision'
+            main.store.put('environment', env['id'], current)
+        elif change == 'workspace':
+            current['console_workspace_id'] = replacement
+            main.store.put('environment', env['id'], current)
+        else:
+            main.store.delete('environment', env['id'])
+        payload = changed(root)
+        payload['app']['description'] = 'external-export-payload-marker'
+        return yaml.safe_dump(payload, allow_unicode=True)
+    monkeypatch.setattr(DifyClient, 'export_dsl', exported)
+    response = client.post(f"/api/tasks/{task['id']}/dsl-reference", json={'revision': task['revision']})
+    assert response.status_code == 409, response.text
+    assert calls == [APP]
+    assert main.get_task(task['id']) == before
+    assert main.store.list('dsl_reference') == references
+    assert main.store.get('dsl_reference', old_reference['id']) == old_reference
+    assert 'workspace-original-id' not in response.text and replacement not in response.text
+    assert 'external-export-payload-marker' not in response.text
+    if change == 'deleted':
+        assert main.store.get('environment', env['id']) is None
+    else:
+        assert main.store.get('environment', env['id']) is not None
+
+
+def test_same_workspace_management_state_refresh_during_export_is_allowed(client, monkeypatch):
+    task, root = prepared(client)
+    env = main.store.get('environment', task['environment_id'])
+    env['console_workspace_id'] = 'workspace-stable-id'
+    env['console_checked_at'] = '2026-01-01T00:00:00+00:00'
+    main.store.put('environment', env['id'], env)
+    calls = []
+    async def exported(self, appid):
+        calls.append(appid)
+        current = main.store.get('environment', env['id'])
+        current['console_checked_at'] = main.now()
+        current['console_auth_mode'] = 'email_password'
+        current.setdefault('capabilities', {})['console'] = 'verified'
+        current['console_renewal_receipt'] = {'mode': 'automatic', 'reason': 'token_expired',
+            'completed_at': current['console_checked_at'], 'same_workspace': True, 'credentials_updated': True}
+        main.store.put('environment', env['id'], current)
+        return yaml.safe_dump(changed(root), allow_unicode=True)
+    monkeypatch.setattr(DifyClient, 'export_dsl', exported)
+    response = client.post(f"/api/tasks/{task['id']}/dsl-reference", json={'revision': task['revision']})
+    assert response.status_code == 200, response.text
+    assert calls == [APP]
+    reference = main.store.get('dsl_reference', response.json()['task']['dsl_reference']['id'])
+    assert reference['source_app_id'] == APP
+    current = main.store.get('environment', env['id'])
+    assert current['connection_revision'] == env['connection_revision']
+    assert current['console_workspace_id'] == 'workspace-stable-id'
+
+
+def test_legacy_environment_without_identity_fields_reads_when_unchanged(client, monkeypatch):
+    task, root = prepared(client)
+    env = main.store.get('environment', task['environment_id'])
+    env.pop('connection_revision', None)
+    env.pop('console_workspace_id', None)
+    main.store.put('environment', env['id'], env)
+    calls = []
+    async def exported(self, appid):
+        calls.append(appid)
+        return yaml.safe_dump(changed(root), allow_unicode=True)
+    monkeypatch.setattr(DifyClient, 'export_dsl', exported)
+    response = client.post(f"/api/tasks/{task['id']}/dsl-reference", json={'revision': task['revision']})
+    assert response.status_code == 200, response.text
+    assert calls == [APP]
+    reference = main.store.get('dsl_reference', response.json()['task']['dsl_reference']['id'])
+    assert reference['source_app_id'] == APP
+    assert reference['environment_fingerprint'] == [env['base_url'], env['version']]

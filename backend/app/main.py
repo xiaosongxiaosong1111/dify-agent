@@ -1366,9 +1366,15 @@ def _source_identity(run,app_id):
     return ('receipt',run.get('id'),run.get('revision'),run.get('status'),run.get('outcome_unknown'),run.get('environment_id'),run.get('app_type'),run.get('environment_binding'),app_id,run.get('baseline_kind'),digest(run.get('dsl_baseline')))
 
 
+def _online_environment_identity(env):
+    if not isinstance(env,dict):return None
+    return (env.get('connection_revision'),env.get('console_workspace_id'))
+
+
 @app.post('/api/tasks/{item_id}/dsl-reference')
 async def capture_dsl_reference(item_id:str,payload:DslReferenceRequest):
     from .dsl_roundtrip import parse
+    online_identity=None
     with store.lock:
         task=copy.deepcopy(get_task(item_id));require_idle(task);require_revision(task,payload.revision)
         prior=(task.get('dsl_reference') or {}).get('id')
@@ -1393,10 +1399,16 @@ async def capture_dsl_reference(item_id:str,payload:DslReferenceRequest):
             prior_app=(task.get('dsl_reference') or {}).get('source_app_id')
             if prior_app and app_id and prior_app!=app_id:note+=' 本次按任务最新可信导入记录选择较新的应用来源；旧引用保留但不作为本次来源。'
             source_identity=_source_identity(selected_run,app_id)
+            if task.get('environment_id'):online_identity=_online_environment_identity(store.get('environment',task['environment_id']))
     env=None
     if payload.content is None:
         if not app_id:raise HTTPException(422,'当前任务没有真实导入应用；可上传当前实际导出的 YAML 文件，不能假造源 App ID。')
-        env=environment(task)
+        if task.get('environment_id'):
+            selected=selection_id(task.get('environment_id'),'目标 Dify 环境')
+            env=store.get('environment',selected or '')
+            if not env or _online_environment_identity(env)!=online_identity:raise HTTPException(409,'读取前来源环境连接或已绑定工作空间已变化或已删除，请重新读取；本次未派发导出。')
+            if env.get('version')!=TARGET_DIFY_VERSION:raise HTTPException(422,f"当前适配基线为 Dify {TARGET_DIFY_VERSION}，请核对环境实际版本。")
+        else:env=environment(task)
         if [env['base_url'],env['version']]!=origin_fingerprint:raise HTTPException(409,'读取前来源环境地址或版本已变化，请重新读取。')
         try:content=await DifyClient(env,store).export_dsl(app_id)
         except DifyError as exc:raise HTTPException(502,str(exc)) from exc
@@ -1406,6 +1418,9 @@ async def capture_dsl_reference(item_id:str,payload:DslReferenceRequest):
     with store.lock:
         latest=get_task(item_id);require_idle(latest);require_revision(latest,payload.revision)
         if latest.get('environment_id')!=task.get('environment_id') or (latest.get('dsl_reference') or {}).get('id')!=prior:raise HTTPException(409,'读取期间来源或环境已变化，请重新读取。')
+        if payload.content is None and task.get('environment_id'):
+            latest_env=store.get('environment',task['environment_id'])
+            if not latest_env or _online_environment_identity(latest_env)!=online_identity:raise HTTPException(409,'读取期间来源环境连接或已绑定工作空间已变化或已删除，请重新读取；本次未保存引用。')
         if dsl_source_fingerprint(latest)!=origin_fingerprint:raise HTTPException(409,'读取期间来源环境地址或版本已变化，请重新读取；本次未保存引用。')
         if payload.content is None:
             try:
