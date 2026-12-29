@@ -6,9 +6,11 @@ let passed=0;
 function check(fn){fn();passed++}
 const D1='a'.repeat(64),D2='b'.repeat(64);
 const metric=(patch={})=>({calls:1,returned:1,failed_or_interrupted:0,pending:0,outcome_unknown:0,estimated_usd:'0.000000000000000001',declared_bill_usd:'0',known_cost_count:1,unknown_cost_count:0,held_usd:'0',held_unknown_count:0,tokens:{input:{known:10,missing:0},output:{known:5,missing:0},total:{known:15,missing:0}},elapsed_seconds:'0.1',elapsed_missing:0,...patch});
-const zeroSide=()=>({operations:0,succeeded:0,paused:0,interrupted:0,active:0,extra_calls:0,metrics:metric({calls:0,returned:0,known_cost_count:0,estimated_usd:'0',tokens:{input:{known:0,missing:0},output:{known:0,missing:0},total:{known:0,missing:0}},elapsed_seconds:'0'})});
+const emptyMetric=()=>metric({calls:0,returned:0,known_cost_count:0,estimated_usd:'0',tokens:{input:{known:0,missing:0},output:{known:0,missing:0},total:{known:0,missing:0}},elapsed_seconds:'0'});
+const zeroSide=()=>({operations:0,succeeded:0,paused:0,interrupted:0,active:0,extra_calls:0,metrics:emptyMetric()});
 const side=(patch={},metricPatch={})=>({operations:1,succeeded:1,paused:0,interrupted:0,active:0,extra_calls:0,metrics:metric(metricPatch),...patch});
 const group=(patch={})=>({input_sha256:D1,revision:2,paired:true,main:side(),light:side(),...patch});
+const upgrade=(patch={})=>({unrecorded_operations:0,triggered_operations:0,succeeded_after_upgrade:0,in_progress_after_upgrade:0,not_succeeded_after_upgrade:0,triggered_without_transfer_ledger:0,transfer_metrics:emptyMetric(),upgrade_extra_calls:0,ordinary_retry_calls:0,unattributed_extra_calls:0,...patch});
 const comparison=(patch={})=>({schema_version:1,task_id:'task-1',task_revision:2,verification:'saved_case_proposal_routes_only',network_requested:false,ledger_changed:false,business_quality_verified:false,savings_verified:false,excluded_history_present:false,unmatched_legacy_runs:0,excluded_case_entries:0,groups:[group()],...patch});
 const ok=(value,id='task-1',rev=2)=>validCaseRouteComparison(value,id,rev);
 
@@ -109,5 +111,62 @@ check(()=>{
  assert.equal(ok(comparison({groups:[group({main:side({}, {tokens:{input:{known:5,missing:1},output:{known:6,missing:1},total:{known:11,missing:1}}})})]})),false);
  assert.equal(ok(comparison({groups:[group({main:side({}, {known_cost_count:0,estimated_usd:'0.1',unknown_cost_count:1})})]})),false);
  assert.equal(ok(comparison({groups:[group({main:side({}, {unknown_cost_count:0,held_usd:'0.1'})})]})),false);
+});
+
+check(()=>{
+ const sideMetric={calls:2,returned:2,known_cost_count:2,estimated_usd:'0.000000000000000002',tokens:{input:{known:20,missing:0},output:{known:10,missing:0},total:{known:30,missing:0}}};
+ const transferMetric=()=>({calls:1,returned:1,known_cost_count:1,estimated_usd:'0.000000000000000001',tokens:{input:{known:10,missing:0},output:{known:5,missing:0},total:{known:15,missing:0}}});
+ const succeededLight=side({extra_calls:1,upgrade:upgrade({triggered_operations:1,succeeded_after_upgrade:1,transfer_metrics:metric(transferMetric()),upgrade_extra_calls:1})},sideMetric);
+ const success=comparison({groups:[group({light:succeededLight})]});
+ assert.equal(ok(success),true);assert.equal(ok(JSON.parse(JSON.stringify(success))),true);
+ const copy=JSON.parse(JSON.stringify(succeededLight));delete copy.upgrade;
+ assert.equal(ok(comparison({groups:[group({light:copy})]})),true);
+
+ const failedLight=side({succeeded:0,paused:1,extra_calls:1,upgrade:upgrade({triggered_operations:1,not_succeeded_after_upgrade:1,transfer_metrics:metric({calls:1,returned:0,failed_or_interrupted:1,known_cost_count:1,estimated_usd:'0.000000000000000001',tokens:{input:{known:10,missing:0},output:{known:5,missing:0},total:{known:15,missing:0}}}),upgrade_extra_calls:1})},{calls:2,returned:1,failed_or_interrupted:1,known_cost_count:2,estimated_usd:'0.000000000000000002',tokens:{input:{known:20,missing:0},output:{known:10,missing:0},total:{known:30,missing:0}}});
+ assert.equal(ok(comparison({groups:[group({light:failedLight})]})),true);
+
+ const activeSide=side({operations:1,succeeded:0,active:1,extra_calls:0,upgrade:upgrade({triggered_operations:1,in_progress_after_upgrade:1,triggered_without_transfer_ledger:1})},{calls:0,returned:0,failed_or_interrupted:0,pending:0,outcome_unknown:0,known_cost_count:0,unknown_cost_count:0,estimated_usd:'0',declared_bill_usd:'0',held_usd:'0',held_unknown_count:0,tokens:{input:{known:0,missing:0},output:{known:0,missing:0},total:{known:0,missing:0}},elapsed_seconds:'0',elapsed_missing:0});
+ assert.equal(ok(comparison({groups:[group({paired:false,light:activeSide})]})),true);
+
+ const inflightLight=side({operations:1,succeeded:0,active:1,extra_calls:0,upgrade:upgrade({triggered_operations:1,in_progress_after_upgrade:1,transfer_metrics:metric({calls:1,returned:0,pending:1,known_cost_count:0,unknown_cost_count:1,estimated_usd:'0',declared_bill_usd:'0',held_usd:'0.1',held_unknown_count:0,tokens:{input:{known:0,missing:1},output:{known:0,missing:1},total:{known:0,missing:1}},elapsed_seconds:'0',elapsed_missing:1})})},{calls:1,returned:0,failed_or_interrupted:0,pending:1,outcome_unknown:0,known_cost_count:0,unknown_cost_count:1,estimated_usd:'0',declared_bill_usd:'0',held_usd:'0.1',held_unknown_count:0,tokens:{input:{known:0,missing:1},output:{known:0,missing:1},total:{known:0,missing:1}},elapsed_seconds:'0',elapsed_missing:1});
+ assert.equal(ok(comparison({groups:[group({paired:false,light:inflightLight})]})),true);
+
+ const retryLight=side({extra_calls:1,upgrade:upgrade({ordinary_retry_calls:1})},sideMetric);
+ assert.equal(ok(comparison({groups:[group({light:retryLight})]})),true);
+ const mainRetry=side({extra_calls:1,upgrade:upgrade({ordinary_retry_calls:1})},sideMetric);
+ assert.equal(ok(comparison({groups:[group({main:mainRetry})]})),true);
+ const legacyLight=side({extra_calls:1,upgrade:upgrade({unrecorded_operations:1,unattributed_extra_calls:1})},sideMetric);
+ assert.equal(ok(comparison({groups:[group({light:legacyLight})]})),true);
+
+ const mutate=(patch,remove)=>{const object=JSON.parse(JSON.stringify(succeededLight));if(remove)delete object.upgrade[remove];object.upgrade={...object.upgrade,...patch};return ok(comparison({groups:[group({light:object})]}));};
+ for(const patch of [
+  {triggered_operations:'1'},
+  {unrecorded_operations:1},
+  {succeeded_after_upgrade:0,in_progress_after_upgrade:0},
+  {upgrade_extra_calls:2},
+  {ordinary_retry_calls:1},
+  {unattributed_extra_calls:1},
+  {triggered_without_transfer_ledger:2},
+  {transfer_metrics:metric({calls:0,returned:0,known_cost_count:0,estimated_usd:'0',tokens:{input:{known:0,missing:0},output:{known:0,missing:0},total:{known:0,missing:0}},elapsed_seconds:'0'})},
+  {transfer_metrics:metric({calls:3,returned:3,known_cost_count:3,estimated_usd:'0.000000000000000003',tokens:{input:{known:10,missing:0},output:{known:5,missing:0},total:{known:15,missing:0}}})},
+  {transfer_metrics:metric({estimated_usd:'0.000000000000000003'})},
+  {transfer_metrics:metric({tokens:{input:{known:10,missing:0},output:{known:5,missing:0},total:{known:40,missing:0}}})},
+  {transfer_metrics:metric({pending:1,returned:0,known_cost_count:0,unknown_cost_count:1,estimated_usd:'0',held_usd:'0.1',held_unknown_count:0,outcome_unknown:0})},
+ ]){assert.equal(mutate(patch),false);}
+ assert.equal(mutate({},'ordinary_retry_calls'),false);
+ const noUpgradeTrigger={...JSON.parse(JSON.stringify(succeededLight))};
+ noUpgradeTrigger.upgrade=upgrade({ordinary_retry_calls:1,transfer_metrics:metric(transferMetric())});
+ noUpgradeTrigger.upgrade.upgrade_extra_calls=0;
+ assert.equal(ok(comparison({groups:[group({light:noUpgradeTrigger})]})),false);
+ const malformed=JSON.parse(JSON.stringify(succeededLight));malformed.upgrade=null;
+ assert.equal(ok(comparison({groups:[group({light:malformed})]})),false);
+ const overlapping=JSON.parse(JSON.stringify(succeededLight));overlapping.upgrade={...overlapping.upgrade,unrecorded_operations:1};
+ assert.equal(ok(comparison({groups:[group({light:overlapping})]})),false);
+ const overSucceeded=JSON.parse(JSON.stringify(succeededLight));overSucceeded.succeeded=0;overSucceeded.active=1;
+ assert.equal(ok(comparison({groups:[group({paired:false,light:overSucceeded})]})),false);
+ const overActive=JSON.parse(JSON.stringify(succeededLight));overActive.upgrade={...overActive.upgrade,succeeded_after_upgrade:0,in_progress_after_upgrade:1};
+ assert.equal(ok(comparison({groups:[group({paired:false,light:overActive})]})),false);
+ const overNotSucceeded=JSON.parse(JSON.stringify(succeededLight));overNotSucceeded.upgrade={...overNotSucceeded.upgrade,succeeded_after_upgrade:0,not_succeeded_after_upgrade:1};
+ assert.equal(ok(comparison({groups:[group({paired:false,light:overNotSucceeded})]})),false);
 });
 console.log(JSON.stringify({passed,failed:0}));

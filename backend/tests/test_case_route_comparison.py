@@ -47,6 +47,14 @@ def run(identity,digest,role='main',status='succeeded',revision=2):
             'routing':{'operation':'cases','selected_role':role,'policy_revision':1}}
 
 
+def u_run(identity,digest,status='succeeded',revision=2,triggered=False,final_role=None,initial='fixture-light',target='fixture-main'):
+    return {'id':identity,'kind':'cases','revision':revision,'status':status,'case_input_sha256':digest,
+            'provider_id':target if triggered else initial,
+            'routing':{'operation':'cases','selected_role':'light','policy_revision':1,
+                       'upgrade':{'policy':'json_parse_once_known_usage','initial_provider_id':initial,'main_provider_id':target,'max_model_http_requests':2,'triggered':triggered},
+                       'final_role':final_role if final_role is not None else ('main_upgrade' if triggered else 'light')}}
+
+
 def row(identity,operation_id='op-main',revision=2,kind='cases',**patch):
     value={'id':identity,'operation_id':operation_id,'revision':revision,'kind':kind,
            'provider_id':'fixture-service','model':'fixture-model','pricing':{'input_per_million_usd':1,'output_per_million_usd':2},
@@ -216,6 +224,65 @@ def test_light_upgrade_counts_whole_operation_under_starting_role_and_extra_call
     assert (metrics['calls'],metrics['returned'],metrics['failed_or_interrupted'],metrics['pending'])==(2,2,0,0)
     assert metrics['tokens']['total']=={'known':220,'missing':0}
     assert Decimal(metrics['estimated_usd'])==sum((Decimal(entry['charged_usd']) for entry in upgraded),Decimal(0))
+    upgrade_info=side['upgrade']
+    assert (upgrade_info['triggered_operations'],upgrade_info['succeeded_after_upgrade'],upgrade_info['in_progress_after_upgrade'],upgrade_info['not_succeeded_after_upgrade'])==(1,1,0,0)
+    assert upgrade_info['unrecorded_operations']==0 and upgrade_info['triggered_without_transfer_ledger']==0
+    assert upgrade_info['transfer_metrics']['calls']==1 and upgrade_info['transfer_metrics']['returned']==1
+    assert upgrade_info['transfer_metrics']['tokens']['total']=={'known':110,'missing':0}
+    transfer_entry=next(entry for entry in upgraded if entry['provider_id']==p['id'])
+    assert Decimal(upgrade_info['transfer_metrics']['estimated_usd'])==Decimal(transfer_entry['charged_usd'])
+    assert (upgrade_info['upgrade_extra_calls'],upgrade_info['ordinary_retry_calls'],upgrade_info['unattributed_extra_calls'])==(1,0,0)
+    assert 'NOT JSON PRIVATE-EXCERPT' not in response.text
+    assert p['id'] not in response.text and light['id'] not in response.text
+
+
+def test_light_upgrade_local_name_does_not_shadow_helper(client,monkeypatch):
+    t,p,light=setup(client);calls=[]
+    async def model(selected,key,messages,**kwargs):
+        calls.append(selected['id'])
+        if selected['id']==light['id']:return 'NOT JSON',USAGE
+        return json.dumps(candidate()),USAGE
+    monkeypatch.setattr(main,'call_model',model)
+    assert generate(client,t).status_code==200
+    assert upgrade(client,t,light).status_code==200
+    assert generate(client,t).status_code==200
+    value=read(client,t).json()
+    upgrade_info=value['groups'][0]['light']['upgrade']
+    assert upgrade_info['triggered_operations']==1 and upgrade_info['succeeded_after_upgrade']==1
+    assert upgrade_info['unrecorded_operations']==0
+
+
+def test_normal_route_same_service_retry_is_recognized_without_upgrade_metadata(client,monkeypatch):
+    t,p,light=setup(client);calls=[]
+    monkeypatch.setattr(main,'get_settings',lambda:{'max_retries':2,'max_minutes':1,'max_cost_usd':1})
+    async def model(selected,key,messages,**kwargs):
+        calls.append((selected['id'],copy.deepcopy(messages)))
+        if selected['id']==light['id'] and len(calls)==2:return 'NOT JSON PRIVATE-EXCERPT',USAGE
+        return json.dumps(candidate()),USAGE
+    monkeypatch.setattr(main,'call_model',model)
+    assert generate(client,t).status_code==200
+    assert enable(client,t,light).status_code==200
+    response=generate(client,t);assert response.status_code==200,response.text
+    assert [pid for pid,_ in calls]==[p['id'],light['id'],light['id']]
+    assert calls[0][1]==calls[1][1]
+    digest=input_sha256(calls[0][1])
+    task=main.get_task(t['id']);ops=[entry for entry in task['planning_runs'] if entry.get('kind')=='cases']
+    assert len(ops)==2 and all(entry.get('case_input_sha256')==digest for entry in ops)
+    assert ops[1]['routing']=={'operation':'cases','selected_role':'light','policy_revision':1}
+    assert ops[1]['provider_id']==light['id']
+    entries=[entry for entry in main.budgets.get(t['id'])['entries'] if entry.get('operation_id')==ops[1]['id']]
+    assert len(entries)==2 and {entry['provider_id'] for entry in entries}=={light['id']}
+    response=read(client,t);assert response.status_code==200,response.text
+    group=response.json()['groups'][0]
+    side=group['light']
+    assert side['operations']==1 and side['succeeded']==1 and side['extra_calls']==1
+    assert (side['metrics']['calls'],side['metrics']['returned'])==(2,2)
+    upgrade_info=side['upgrade']
+    assert (upgrade_info['unrecorded_operations'],upgrade_info['triggered_operations'])==(0,0)
+    assert (upgrade_info['upgrade_extra_calls'],upgrade_info['ordinary_retry_calls'],upgrade_info['unattributed_extra_calls'])==(0,1,0)
+    assert upgrade_info['transfer_metrics']['calls']==0
+    main_upgrade=group['main']['upgrade']
+    assert (main_upgrade['unrecorded_operations'],main_upgrade['ordinary_retry_calls'],main_upgrade['unattributed_extra_calls'])==(0,0,0)
     assert 'NOT JSON PRIVATE-EXCERPT' not in response.text
     assert p['id'] not in response.text and light['id'] not in response.text
 
@@ -401,3 +468,126 @@ def test_dirty_duplicate_and_oversize_records_fail_safely_without_raw_values(mon
     with pytest.raises(HTTPException) as error:
         compare({'id':'task-1','revision':2,'planning_runs':[run('a',D1),run('b',D2)]},{'entries':[]})
     assert error.value.status_code==422
+
+
+def test_upgrade_success_and_cost_subtotal_reuse_metric_without_double_count():
+    task={'id':'task-1','revision':2,'planning_runs':[u_run('l',D1,triggered=True)]}
+    ledger={'entries':[row('a','l',provider_id='fixture-light',charged_usd='0.1'),
+                       row('b','l',provider_id='fixture-main',charged_usd='0.2')]}
+    side=compare(task,ledger)['groups'][0]['light']
+    upgrade=side['upgrade']
+    assert side['operations']==1 and side['succeeded']==1 and side['extra_calls']==1
+    assert side['metrics']['calls']==2 and Decimal(side['metrics']['estimated_usd'])==Decimal('0.3')
+    assert (upgrade['triggered_operations'],upgrade['succeeded_after_upgrade'],upgrade['in_progress_after_upgrade'],upgrade['not_succeeded_after_upgrade'])==(1,1,0,0)
+    assert upgrade['unrecorded_operations']==0 and upgrade['triggered_without_transfer_ledger']==0
+    assert upgrade['transfer_metrics']['calls']==1 and upgrade['transfer_metrics']['returned']==1
+    assert Decimal(upgrade['transfer_metrics']['estimated_usd'])==Decimal('0.2')
+    assert upgrade['transfer_metrics']['tokens']['total']=={'known':12,'missing':0}
+    assert (upgrade['upgrade_extra_calls'],upgrade['ordinary_retry_calls'],upgrade['unattributed_extra_calls'])==(1,0,0)
+
+
+def test_upgrade_failure_and_in_flight_and_unbooked_are_separated():
+    failed_task={'id':'task-1','revision':2,'planning_runs':[u_run('l',D1,status='paused',triggered=True)]}
+    failed_ledger={'entries':[row('a','l',provider_id='fixture-light',charged_usd='0.1'),
+                              row('b','l',provider_id='fixture-main',charged_usd='0.2',call_status='failed_or_interrupted')]}
+    up=compare(failed_task,failed_ledger)['groups'][0]['light']['upgrade']
+    assert (up['triggered_operations'],up['succeeded_after_upgrade'],up['in_progress_after_upgrade'],up['not_succeeded_after_upgrade'])==(1,0,0,1)
+    assert up['transfer_metrics']['calls']==1 and up['transfer_metrics']['failed_or_interrupted']==1
+    assert Decimal(up['transfer_metrics']['estimated_usd'])==Decimal('0.2')
+    assert (up['upgrade_extra_calls'],up['ordinary_retry_calls'],up['unattributed_extra_calls'])==(1,0,0)
+
+    unbooked_task={'id':'task-1','revision':2,'planning_runs':[u_run('l',D1,status='running',triggered=True)]}
+    unbooked={'entries':[row('a','l',provider_id='fixture-light')]}
+    side=compare(unbooked_task,unbooked)['groups'][0]['light']
+    up=side['upgrade']
+    assert (up['triggered_operations'],up['in_progress_after_upgrade'],up['triggered_without_transfer_ledger'])==(1,1,1)
+    assert up['transfer_metrics']['calls']==0 and up['transfer_metrics']['returned']==0
+    assert side['extra_calls']==0 and up['upgrade_extra_calls']==0
+
+    inflight={'entries':[row('a','l',provider_id='fixture-light'),
+                         row('b','l',provider_id='fixture-main',status='reserved',charged_usd=None,reserved_usd='0.3')]}
+    side=compare(unbooked_task,inflight)['groups'][0]['light']
+    up=side['upgrade']
+    assert (up['triggered_operations'],up['in_progress_after_upgrade'],up['triggered_without_transfer_ledger'])==(1,1,0)
+    assert up['transfer_metrics']['calls']==1 and up['transfer_metrics']['pending']==1
+    assert Decimal(up['transfer_metrics']['held_usd'])==Decimal('0.3')
+    assert (up['upgrade_extra_calls'],up['ordinary_retry_calls'],up['unattributed_extra_calls'])==(1,0,0)
+
+
+def test_ordinary_retry_and_legacy_unknown_and_main_extra_are_not_confused():
+    retry_task={'id':'task-1','revision':2,'planning_runs':[u_run('l',D1,triggered=False)]}
+    retry_ledger={'entries':[row('a','l',provider_id='fixture-light'),row('b','l',provider_id='fixture-light')]}
+    up=compare(retry_task,retry_ledger)['groups'][0]['light']['upgrade']
+    assert up['triggered_operations']==0 and up['unrecorded_operations']==0 and up['transfer_metrics']['calls']==0
+    assert (up['upgrade_extra_calls'],up['ordinary_retry_calls'],up['unattributed_extra_calls'])==(0,1,0)
+
+    legacy_task={'id':'task-1','revision':2,'planning_runs':[run('l',D1,'light')]}
+    legacy_ledger={'entries':[row('a','l',provider_id='fixture-light'),row('b','l',provider_id='fixture-main')]}
+    up=compare(legacy_task,legacy_ledger)['groups'][0]['light']['upgrade']
+    assert up['unrecorded_operations']==1 and up['triggered_operations']==0 and up['transfer_metrics']['calls']==0
+    assert (up['upgrade_extra_calls'],up['ordinary_retry_calls'],up['unattributed_extra_calls'])==(0,0,1)
+
+    main_task={'id':'task-1','revision':2,'planning_runs':[run('m',D1,'main')]}
+    main_ledger={'entries':[row('a','m',provider_id='fixture-service'),row('b','m',provider_id='fixture-service')]}
+    up=compare(main_task,main_ledger)['groups'][0]['main']['upgrade']
+    assert up['triggered_operations']==0 and up['ordinary_retry_calls']==0 and up['unattributed_extra_calls']==1
+    assert up['unrecorded_operations']==1
+
+    normal_main={'id':'task-1','revision':2,'planning_runs':[{**run('m',D1,'main'),'provider_id':'fixture-service'}]}
+    up=compare(normal_main,main_ledger)['groups'][0]['main']['upgrade']
+    assert (up['unrecorded_operations'],up['triggered_operations'],up['upgrade_extra_calls'])==(0,0,0)
+    assert (up['ordinary_retry_calls'],up['unattributed_extra_calls'])==(1,0)
+    assert up['transfer_metrics']['calls']==0
+    mismatch={'entries':[row('a','m',provider_id='fixture-service'),row('b','m',provider_id='fixture-other')]}
+    up=compare(normal_main,mismatch)['groups'][0]['main']['upgrade']
+    assert (up['ordinary_retry_calls'],up['unattributed_extra_calls'])==(0,1)
+    missing={'entries':[row('a','m',provider_id='fixture-service'),row('b','m',provider_id='fixture-service')]}
+    missing['entries'][1].pop('provider_id')
+    up=compare(normal_main,missing)['groups'][0]['main']['upgrade']
+    assert (up['ordinary_retry_calls'],up['unattributed_extra_calls'])==(0,1)
+
+    normal_light={'id':'task-1','revision':2,'planning_runs':[{**run('l',D1,'light'),'provider_id':'fixture-light'}]}
+    up=compare(normal_light,{'entries':[row('a','l',provider_id='fixture-light'),row('b','l',provider_id='fixture-light')]})['groups'][0]['light']['upgrade']
+    assert (up['unrecorded_operations'],up['ordinary_retry_calls'],up['unattributed_extra_calls'])==(0,1,0)
+
+
+def test_contradictory_or_malformed_upgrade_evidence_is_rejected_without_raw_leak():
+    base_task={'id':'task-1','revision':2,'planning_runs':[u_run('l',D1,triggered=True)]}
+    base_ledger={'entries':[row('a','l',provider_id='fixture-light'),row('b','l',provider_id='fixture-main')]}
+    assert compare(copy.deepcopy(base_task),copy.deepcopy(base_ledger))['groups'][0]['light']['upgrade']['succeeded_after_upgrade']==1
+
+    def rejected(task_change=None,ledger_change=None):
+        task=copy.deepcopy(base_task);ledger=copy.deepcopy(base_ledger)
+        if task_change:task_change(task['planning_runs'][0])
+        if ledger_change:ledger_change(ledger)
+        with pytest.raises(HTTPException) as error:compare(task,ledger)
+        assert error.value.status_code in {409,422}
+        assert 'fixture-light' not in error.value.detail and 'fixture-main' not in error.value.detail
+
+    rejected(lambda op:op['routing'].__setitem__('final_role','light'))
+    rejected(lambda op:op['routing']['upgrade'].__setitem__('triggered',False))
+    rejected(lambda op:op['routing']['upgrade'].__setitem__('triggered','yes'))
+    rejected(lambda op:op['routing']['upgrade'].pop('main_provider_id'))
+    rejected(lambda op:op['routing']['upgrade'].__setitem__('main_provider_id','fixture-light'))
+    rejected(lambda op:op['routing'].__setitem__('selected_role','main'))
+    rejected(lambda op:op['routing'].pop('final_role'))
+    rejected(lambda op:op['routing'].pop('upgrade'))
+    rejected(lambda op:op['routing'].__setitem__('upgrade',None))
+    rejected(lambda op:op.__setitem__('provider_id','fixture-other'))
+    rejected(lambda op:op.__setitem__('provider_id','fixture-light'))
+    rejected(lambda op:op.pop('provider_id'))
+    rejected(lambda op:op.__setitem__('provider_id',None))
+    rejected(ledger_change=lambda ledger:ledger['entries'].pop())
+    rejected(ledger_change=lambda ledger:ledger['entries'][1].__setitem__('provider_id','fixture-other'))
+    rejected(ledger_change=lambda ledger:ledger['entries'][1].pop('provider_id'))
+
+    nontriggered={'id':'task-1','revision':2,'planning_runs':[u_run('l',D1,triggered=False)]}
+    with pytest.raises(HTTPException) as error:
+        compare(nontriggered,{'entries':[row('a','l',provider_id='fixture-light'),row('b','l',provider_id='fixture-main')]})
+    assert error.value.status_code in {409,422} and 'fixture-main' not in error.value.detail
+    changed=copy.deepcopy(nontriggered);changed['planning_runs'][0]['provider_id']='fixture-main'
+    with pytest.raises(HTTPException) as error:compare(changed,{'entries':[row('a','l',provider_id='fixture-light')]})
+    assert error.value.status_code in {409,422} and 'fixture-main' not in error.value.detail
+    missing=copy.deepcopy(nontriggered);missing['planning_runs'][0].pop('provider_id')
+    with pytest.raises(HTTPException) as error:compare(missing,{'entries':[row('a','l',provider_id='fixture-light')]})
+    assert error.value.status_code in {409,422}

@@ -4,7 +4,23 @@ import {validCaseRouteComparison,type CaseRouteComparison as Snapshot,type Route
 
 class FixedReadError extends Error{}
 
-function Side({label,side,note}:{label:string;side:RouteSide;note?:string}){
+function RouteEvidence({side,main}:{side:RouteSide;main?:boolean}){
+ const u=side.upgrade;
+ if(!u)return <p className="hint">此响应未记录{main?'路由':'升级来源'}明细（旧版接口），不能区分重试、升级与未知。</p>;
+ const t=u.transfer_metrics;
+ if(main)return <div className="case-route-upgrade">
+  <p>主侧路由：普通同路重试{u.ordinary_retry_calls}次 · 未知／无法归属额外次数{u.unattributed_extra_calls}次</p>
+  {u.unrecorded_operations>0&&<p>旧记录未记录路由来源：{u.unrecorded_operations}次操作，未计作普通重试。</p>}
+ </div>;
+ return <div className="case-route-upgrade">
+  <p>升级来源：触发{u.triggered_operations}次操作（升级后成功{u.succeeded_after_upgrade} · 升级中{u.in_progress_after_upgrade} · 未成功{u.not_succeeded_after_upgrade}） · 普通同路重试{u.ordinary_retry_calls}次 · 未知／无法归属额外次数{u.unattributed_extra_calls}次</p>
+  {u.unrecorded_operations>0&&<p>旧记录未记录升级来源：{u.unrecorded_operations}次操作，未计作升级成功或普通重试。</p>}
+  {u.triggered_without_transfer_ledger>0&&<p>已触发升级但缺少转主账本：{u.triggered_without_transfer_ledger}次，不宣称已调用主模型。</p>}
+  <p>有账本依据的转主调用{t.calls}次 · 估算{usdText(t.estimated_usd)} · 声明账单{usdText(t.declared_bill_usd)}。转主调用与开销是轻量侧已计入合计的子集，不是额外费用；升级后成功不代表轻量模型独立通过。</p>
+ </div>;
+}
+
+function Side({label,side,note,evidence}:{label:string;side:RouteSide;note?:string;evidence?:'main'|'light'}){
  const m=side.metrics,ended=side.succeeded+side.paused+side.interrupted;
  return <div className="case-route-side">
   <b>{label}</b>
@@ -13,6 +29,7 @@ function Side({label,side,note}:{label:string;side:RouteSide;note?:string}){
   <p>Token已知小计：输入{m.tokens.input.known}（缺失{m.tokens.input.missing}次）／输出{m.tokens.output.known}（缺失{m.tokens.output.missing}次）／总量{m.tokens.total.known}（缺失{m.tokens.total.missing}次）。</p>
   <p>用量估算{usdText(m.estimated_usd)} · 声明账单{usdText(m.declared_bill_usd)} · 已知金额记录{m.known_cost_count}次 · 金额未知{m.unknown_cost_count}次 · 预留{usdText(m.held_usd)}（预留未知{m.held_unknown_count}次）</p>
   <p>已知耗时{m.elapsed_seconds}秒 · 耗时缺失{m.elapsed_missing}次。{note}</p>
+  {evidence&&<RouteEvidence side={side} main={evidence==='main'}/>}
  </div>;
 }
 
@@ -20,8 +37,8 @@ function Group({group}:{group:RouteGroup}){
  return <details className="case-route-comparison-group">
   <summary>修订 v{group.revision} · 输入摘要 {group.input_sha256.slice(0,12)} · {group.paired?'两侧已结束记录':'未形成双侧已结束记录'} · 主{group.main.operations}／轻{group.light.operations}次操作</summary>
   <p className="hint">{group.paired?'配对仅表示两侧各有已结束且有账本证据的记录。':'单侧或仅在途，不作通过比较。'}</p>
-  <Side label="主模型" side={group.main}/>
-  <Side label="轻量（含转主记录）" side={group.light} note="升级转主记录仍计入本侧。"/>
+  <Side label="主模型" side={group.main} evidence="main"/>
+  <Side label="轻量（含转主记录）" side={group.light} note="升级转主记录仍计入本侧。" evidence="light"/>
  </details>;
 }
 

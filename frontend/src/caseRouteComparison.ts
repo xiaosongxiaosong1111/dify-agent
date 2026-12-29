@@ -7,9 +7,15 @@ export type SideMetric={
  tokens:Record<'input'|'output'|'total',SideTokens>;
  elapsed_seconds:string;elapsed_missing:number;
 };
+export type SideUpgrade={
+ unrecorded_operations:number;triggered_operations:number;succeeded_after_upgrade:number;
+ in_progress_after_upgrade:number;not_succeeded_after_upgrade:number;
+ triggered_without_transfer_ledger:number;transfer_metrics:SideMetric;
+ upgrade_extra_calls:number;ordinary_retry_calls:number;unattributed_extra_calls:number;
+};
 export type RouteSide={
  operations:number;succeeded:number;paused:number;interrupted:number;active:number;extra_calls:number;
- metrics:SideMetric;
+ metrics:SideMetric;upgrade?:SideUpgrade;
 };
 export type RouteGroup={input_sha256:string;revision:number;paired:boolean;main:RouteSide;light:RouteSide};
 export type CaseRouteComparison={
@@ -50,11 +56,43 @@ function validMetric(v:unknown):v is SideMetric{
 
 function terminal(side:RouteSide){return side.succeeded+side.paused+side.interrupted;}
 function nonReserved(side:RouteSide){return side.metrics.calls-side.metrics.pending;}
+function decimalLE(a:unknown,b:unknown){
+ if(!decimal(a)||!decimal(b))return false;
+ const [ai,af='']=a.split('.'),[bi,bf='']=b.split('.');
+ if(ai.length!==bi.length)return ai.length<bi.length;
+ if(ai!==bi)return ai<bi;
+ const width=Math.max(af.length,bf.length);
+ return af.padEnd(width,'0')<=bf.padEnd(width,'0');
+}
+
+const UPGRADE_COUNTS=['unrecorded_operations','triggered_operations','succeeded_after_upgrade',
+ 'in_progress_after_upgrade','not_succeeded_after_upgrade','triggered_without_transfer_ledger',
+ 'upgrade_extra_calls','ordinary_retry_calls','unattributed_extra_calls'] as const;
+
+function validUpgrade(v:unknown,side:RouteSide):v is SideUpgrade{
+ if(!object(v))return false;
+ if(!UPGRADE_COUNTS.every(k=>integer(v[k])))return false;
+ if(!validMetric(v.transfer_metrics))return false;
+ const u=v as unknown as SideUpgrade,t=u.transfer_metrics,m=side.metrics;
+ if(u.succeeded_after_upgrade+u.in_progress_after_upgrade+u.not_succeeded_after_upgrade!==u.triggered_operations)return false;
+ if(u.succeeded_after_upgrade>side.succeeded||u.in_progress_after_upgrade>side.active||u.not_succeeded_after_upgrade>side.paused+side.interrupted)return false;
+ if(u.triggered_operations+u.unrecorded_operations>side.operations)return false;
+ if(u.triggered_without_transfer_ledger>u.triggered_operations)return false;
+ if(u.upgrade_extra_calls+u.ordinary_retry_calls+u.unattributed_extra_calls!==side.extra_calls)return false;
+ if(u.upgrade_extra_calls>u.transfer_metrics.calls||u.upgrade_extra_calls>u.triggered_operations)return false;
+ if(u.succeeded_after_upgrade>u.transfer_metrics.calls)return false;
+ if(u.triggered_operations===0&&t.calls!==0)return false;
+ if(t.calls>m.calls||t.returned>m.returned||t.failed_or_interrupted>m.failed_or_interrupted||t.pending>m.pending||t.outcome_unknown>m.outcome_unknown)return false;
+ if(t.known_cost_count>m.known_cost_count||t.unknown_cost_count>m.unknown_cost_count||t.held_unknown_count>m.held_unknown_count||t.elapsed_missing>m.elapsed_missing)return false;
+ if(!decimalLE(t.estimated_usd,m.estimated_usd)||!decimalLE(t.declared_bill_usd,m.declared_bill_usd)||!decimalLE(t.held_usd,m.held_usd)||!decimalLE(t.elapsed_seconds,m.elapsed_seconds))return false;
+ return (['input','output','total'] as const).every(k=>t.tokens[k].known<=m.tokens[k].known&&t.tokens[k].missing<=m.tokens[k].missing);
+}
 
 function validSide(v:unknown):v is RouteSide{
  if(!object(v))return false;
  if(!['operations','succeeded','paused','interrupted','active','extra_calls'].every(k=>integer(v[k])))return false;
  if(!validMetric(v.metrics))return false;
+ if(v.upgrade!==undefined&&!validUpgrade(v.upgrade,v as unknown as RouteSide))return false;
  const operations=Number(v.operations),calls=Number(v.metrics.calls),extras=Number(v.extra_calls);
  if(Number(v.succeeded)+Number(v.paused)+Number(v.interrupted)+Number(v.active)!==operations)return false;
  if(operations===0&&(calls!==0||extras!==0))return false;
