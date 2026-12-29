@@ -13,6 +13,7 @@ import tokenize
 from decimal import Decimal
 
 from .providers import ProviderError, DuplicateJSONFieldError, JSONStructureLimitError, JSONValueIntegrityError, extract_json
+from .planning_scope_summary import json_value_within_guard, strict_json_equal
 
 RATE_KEYS = {"input_per_million_usd", "output_per_million_usd", "cached_input_per_million_usd"}
 OUTPUT_LIMIT = 6000
@@ -247,7 +248,15 @@ def _repairable_python_headers(plan):
 
 def preserves_scope(original, repaired):
     """Code syntax retries cannot change topology, resources or data bindings."""
-    if {k:v for k,v in original.items() if k!='nodes'} != {k:v for k,v in repaired.items() if k!='nodes'}:
+    if not isinstance(original, dict) or not isinstance(repaired, dict):
+        return False
+    if not json_value_within_guard(original) or not json_value_within_guard(repaired):
+        return False
+    return _preserves_scope_checked(original, repaired)
+
+
+def _preserves_scope_checked(original, repaired):
+    if not strict_json_equal({k:v for k,v in original.items() if k!='nodes'}, {k:v for k,v in repaired.items() if k!='nodes'}, checked=True):
         return False
     old = original.get("nodes")
     new = repaired.get("nodes")
@@ -262,23 +271,29 @@ def preserves_scope(original, repaired):
         return False
     for nid, node in old_map.items():
         other = new_map[nid]
-        if {k:v for k,v in node.items() if k!='config'}!={k:v for k,v in other.items() if k!='config'}:
+        if not strict_json_equal({k:v for k,v in node.items() if k!='config'}, {k:v for k,v in other.items() if k!='config'}, checked=True):
+            return False
+        if ('config' in node) != ('config' in other):
             return False
         cfg, nxt = node.get("config", {}), other.get("config", {})
         if not isinstance(cfg, dict) or not isinstance(nxt, dict):
             return False
         if node.get("type") in ("iteration","loop"):
-            if {k: v for k, v in cfg.items() if k != "nodes"} != {k: v for k, v in nxt.items() if k != "nodes"}:
+            if not strict_json_equal({k: v for k, v in cfg.items() if k != "nodes"}, {k: v for k, v in nxt.items() if k != "nodes"}, checked=True):
                 return False
-            if not preserves_scope({"nodes": cfg.get("nodes"), "edges": []}, {"nodes": nxt.get("nodes"), "edges": []}):
+            if ("nodes" in cfg) != ("nodes" in nxt):
+                return False
+            if not _preserves_scope_checked({"nodes": cfg.get("nodes"), "edges": []}, {"nodes": nxt.get("nodes"), "edges": []}):
                 return False
         elif node.get("type") != "code":
-            if cfg != nxt:
+            if not strict_json_equal(cfg, nxt, checked=True):
                 return False
         else:
-            if {k: v for k, v in cfg.items() if k != "code"} != {k: v for k, v in nxt.items() if k != "code"}:
+            if not strict_json_equal({k: v for k, v in cfg.items() if k != "code"}, {k: v for k, v in nxt.items() if k != "code"}, checked=True):
                 return False
-            if cfg.get('code')==nxt.get('code'):continue
+            if ("code" in cfg) != ("code" in nxt):
+                return False
+            if strict_json_equal(cfg.get("code"), nxt.get("code"), checked=True):continue
             if cfg.get("code_language") != "python3" or not isinstance(cfg.get("code"), str) or not isinstance(nxt.get("code"), str):
                 return False
             if not _syntax_only_code(cfg['code'],nxt['code']):

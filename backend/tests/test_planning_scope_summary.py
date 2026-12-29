@@ -77,3 +77,112 @@ def test_rejected_candidate_summary_is_checkpointed_before_stop(monkeypatch):
  assert result is None and error=='scope_change' and len(calls)==2
  assert checkpoints[-1]['status']=='paused' and checkpoints[-1]['scope_change_summary']==operation['scope_change_summary']
  assert operation['last_candidate']==after and 'private-value' not in str(operation['scope_change_summary'])
+
+
+def test_summary_reports_mixed_type_changes_and_top_level_without_values():
+ before={'schema_version':1,'feature_flag':True,'nodes':[
+  {'id':'start','type':'start','config':{'prompt':'private-old-text'}},
+  {'id':'code','type':'code','enabled':False,'config':{'code_language':'python3','code':'def main(q):\n    return {"result": q}\n'}},
+  {'id':'end','type':'end','config':{'options':{'limit':1},'outputs':[]}},
+  {'id':'note','type':'end','config':{'outputs':[]}},
+ ],'edges':[]}
+ after=copy.deepcopy(before)
+ after['feature_flag']=1
+ after['nodes'][0]['config']['prompt']='private-new-text'
+ after['nodes'][1]['enabled']=0
+ after['nodes'][2]['config']['options']['limit']=1.0
+ result=summarize(before,after)
+ assert '顶层契约、连接或其他选择变化' in result['areas']
+ positions={node['position']:node['areas'] for node in result['nodes']}
+ assert set(positions)=={'节点 1','节点 2','节点 3'}
+ assert any('输入输出' in area for area in positions['节点 1'])
+ assert any('节点属性' in area for area in positions['节点 2'])
+ assert any('输入输出' in area for area in positions['节点 3'])
+ assert not result['truncated']
+ assert 'private-old-text' not in str(result) and 'private-new-text' not in str(result)
+
+
+@pytest.mark.parametrize('container',['iteration','loop'])
+def test_summary_reports_type_change_inside_iteration_or_loop(container):
+ before={'schema_version':1,'nodes':[
+  {'id':'start','type':'start','config':{}},
+  {'id':container,'type':container,'config':{'nodes':[
+   {'id':'inner','type':'code','config':{'code_language':'python3','code':'def main():\n    return {}\n','variables':[{'required':False}]}}
+  ]}},
+ ],'edges':[]}
+ after=copy.deepcopy(before)
+ after['nodes'][1]['config']['nodes'][0]['config']['variables'][0]['required']=0
+ result=summarize(before,after)
+ nested=[node for node in result['nodes'] if '内部' in node['position']]
+ assert nested and any('输入输出' in area for area in nested[0]['areas'])
+ assert 'required' not in str(result)
+
+
+def test_summary_handles_non_json_and_cyclic_values_without_crash():
+ before={'nodes':[{'id':'a','type':'end','config':{'v':float('nan')}}],'edges':[]}
+ result=summarize(before,copy.deepcopy(before))
+ assert result['areas'] or result['nodes'] or result['truncated']
+ left={'nodes':[]};right={'nodes':[],'extra':object()}
+ assert summarize(left,right)['areas']
+ cyclic={'nodes':[]};cyclic['self']=cyclic
+ result=summarize(cyclic,{'nodes':[]})
+ assert result['truncated'] and result['areas']
+
+
+@pytest.mark.parametrize('direction',['missing_to_null','null_to_missing'])
+def test_summary_distinguishes_missing_config_from_explicit_null_node(direction):
+ before={'nodes':[{'id':'a'},{'id':'b','config':{'title':'a'}}]}
+ if direction=='null_to_missing':before['nodes'][0]['config']=None
+ after=copy.deepcopy(before)
+ if direction=='missing_to_null':after['nodes'][0]['config']=None
+ else:after['nodes'][0].pop('config')
+ after['nodes'][1]['config']['title']='b'
+ result=summarize(before,after)
+ positions={node['position']:node['areas'] for node in result['nodes']}
+ assert set(positions)=={'节点 1','节点 2'}
+ assert any('节点配置结构变化' in area for area in positions['节点 1'])
+ assert any('输入输出' in area for area in positions['节点 2'])
+ assert 'title' not in str(result)
+
+
+def test_draft_plan_colon_repair_with_business_type_changes_keeps_candidate(monkeypatch):
+ import app.planning as planning
+ from test_planning import run,USAGE
+ import json,ast
+ monkeypatch.setattr(planning,'normalize_draft',lambda candidate,**kwargs:(candidate,[]))
+ before=plan('def main(query)\n    return {"result": query}\n')
+ before['feature_flag']=False
+ before['nodes'][2]['config']['outputs'][0]['enabled']=True
+ after=copy.deepcopy(before)
+ after['nodes'][1]['config']['code']='def main(query):\n    return {"result": query}\n'
+ after['feature_flag']=0
+ after['nodes'][2]['config']['outputs'][0]['enabled']=1
+ def validate(candidate):
+  try:ast.parse(candidate['nodes'][1]['config']['code'])
+  except SyntaxError:return {'valid':False,'errors':['Python 代码语法错误']}
+  return {'valid':True,'errors':[]}
+ result,operation,calls,error=run([(json.dumps(before),USAGE),(json.dumps(after),USAGE)],validate=validate)
+ assert result is None and error=='scope_change' and len(calls)==2
+ assert operation['last_candidate']==after
+ summary=operation['scope_change_summary']
+ assert '顶层契约、连接或其他选择变化' in summary['areas']
+ positions={node['position']:node['areas'] for node in summary['nodes']}
+ assert '节点 2' in positions and any('代码内容变化' in area for area in positions['节点 2'])
+ assert '节点 3' in positions and any('输入输出' in area for area in positions['节点 3'])
+ assert 'def main' not in str(summary) and 'query' not in str(summary) and 'feature_flag' not in str(summary)
+
+
+def test_draft_plan_colon_repair_without_other_changes_is_accepted(monkeypatch):
+ import app.planning as planning
+ from test_planning import run,USAGE
+ import json,ast
+ monkeypatch.setattr(planning,'normalize_draft',lambda candidate,**kwargs:(candidate,[]))
+ before=plan('def main(query)\n    return {"result": query}\n')
+ after=plan('def main(query):\n    return {"result": query}\n')
+ def validate(candidate):
+  try:ast.parse(candidate['nodes'][1]['config']['code'])
+  except SyntaxError:return {'valid':False,'errors':['Python 代码语法错误']}
+  return {'valid':True,'errors':[]}
+ result,operation,calls,error=run([(json.dumps(before),USAGE),(json.dumps(after),USAGE)],validate=validate)
+ assert result==after and error is None and len(calls)==2
+ assert 'scope_change_summary' not in operation

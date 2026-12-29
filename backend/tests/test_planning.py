@@ -120,6 +120,108 @@ def test_code_repair_preserves_literals_bindings_and_topology():
     assert not preserves_scope(before, after)
 
 
+@pytest.mark.parametrize("old,new", [(True, 1), (False, 0), (1, 1.0)])
+@pytest.mark.parametrize("where", ["top", "node", "config", "nested_config", "iteration_node", "loop_node"])
+def test_preserves_scope_rejects_json_type_coercions(old, new, where):
+    before = plan()
+    before["nodes"].append({"id": "iter", "type": "iteration", "config": {"nodes": [
+        {"id": "iter-inner", "type": "end", "config": {"flag": False}}]}})
+    before["nodes"].append({"id": "loop", "type": "loop", "config": {"nodes": [
+        {"id": "loop-inner", "type": "end", "config": {"flag": False}}]}})
+    if where == "top":
+        before["choice"] = old
+    elif where == "node":
+        before["nodes"][0]["enabled"] = old
+    elif where == "config":
+        before["nodes"][0]["config"]["enabled"] = old
+    elif where == "nested_config":
+        before["nodes"][0]["config"]["options"] = {"nested": {"value": old}}
+    elif where == "iteration_node":
+        before["nodes"][3]["config"]["nodes"][0]["config"]["flag"] = old
+    else:
+        before["nodes"][4]["config"]["nodes"][0]["config"]["flag"] = old
+    after = copy.deepcopy(before)
+    if where == "top":
+        after["choice"] = new
+    elif where == "node":
+        after["nodes"][0]["enabled"] = new
+    elif where == "config":
+        after["nodes"][0]["config"]["enabled"] = new
+    elif where == "nested_config":
+        after["nodes"][0]["config"]["options"]["nested"]["value"] = new
+    elif where == "iteration_node":
+        after["nodes"][3]["config"]["nodes"][0]["config"]["flag"] = new
+    else:
+        after["nodes"][4]["config"]["nodes"][0]["config"]["flag"] = new
+    assert preserves_scope(before, before)
+    assert not preserves_scope(before, after)
+    assert not preserves_scope(after, before)
+
+
+def test_preserves_scope_distinguishes_missing_null_empty_and_non_json():
+    before = plan()
+    after = copy.deepcopy(before)
+    after["nodes"][0]["title"] = None
+    assert not preserves_scope(before, after)
+    before = plan()
+    after = copy.deepcopy(before)
+    after["nodes"][0]["config"]["choice"] = {}
+    assert not preserves_scope(before, after)
+    before = plan()
+    before["nodes"].append({"id": "bare", "type": "end"})
+    after = copy.deepcopy(before)
+    after["nodes"][-1]["config"] = {}
+    assert not preserves_scope(before, after)
+    after = copy.deepcopy(before)
+    after["nodes"][-1]["config"] = None
+    assert not preserves_scope(before, after)
+    before = copy.deepcopy(after)
+    before["nodes"][-1]["config"] = {"choice": None}
+    after2 = copy.deepcopy(before)
+    after2["nodes"][-1]["config"] = {"choice": {}}
+    assert not preserves_scope(before, after2)
+    left, right = copy.deepcopy(plan()), copy.deepcopy(plan())
+    left["extra"], right["extra"] = float("nan"), float("nan")
+    assert not preserves_scope(left, right)
+    left, right = copy.deepcopy(plan()), copy.deepcopy(plan())
+    left["extra"], right["extra"] = ("a",), ["a"]
+    assert not preserves_scope(left, right)
+    left, right = copy.deepcopy(plan()), copy.deepcopy(plan())
+    left["extra"], right["extra"] = {1: "x"}, {"1": "x"}
+    assert not preserves_scope(left, right)
+    left, right = copy.deepcopy(plan()), copy.deepcopy(plan())
+    left["extra"], right["extra"] = object(), object()
+    assert not preserves_scope(left, right)
+    left, right = copy.deepcopy(plan()), copy.deepcopy(plan())
+    left["extra"] = left
+    right["extra"] = right
+    assert not preserves_scope(left, right)
+    assert not preserves_scope(None, plan())
+    assert not preserves_scope([], [])
+
+
+def test_preserves_scope_allows_key_order_and_local_colon_repair_only():
+    before = plan("def main(query)\n    return {'result': query.strip()}\n")
+    after = plan("def main(query):\n    return {'result': query.strip()}\n")
+    reordered = {key: after[key] for key in reversed(list(after))}
+    inner = reordered["nodes"][1]["config"]
+    reordered["nodes"][1]["config"] = {key: inner[key] for key in reversed(list(inner))}
+    assert preserves_scope(before, reordered)
+    changed = copy.deepcopy(after)
+    changed["nodes"][1]["config"]["code"] = "def main(query):\n    return {'result': query}\n"
+    assert not preserves_scope(before, changed)
+
+
+def test_preserves_scope_whole_graph_guard_not_bypassed_by_nested_subgraphs():
+    deep = 1
+    for _ in range(58):
+        deep = {"x": deep}
+    before = plan()
+    before["nodes"][0]["config"]["deep"] = deep
+    after = copy.deepcopy(before)
+    assert not preserves_scope(before, after)
+
+
 def test_python_syntax_repair_is_local_without_another_model_call():
     bad = plan("def main(query)\n    return {'result': query.strip()}\n")
     def validate(candidate):
