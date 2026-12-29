@@ -77,6 +77,76 @@ def dismissal_candidates(task):
     return candidates
 
 
+SCOPE_MAX_ROWS=50
+SCOPE_MAX_NAME=120
+SCOPE_MAX_ID=120
+SCOPE_MAX_FIELD=64
+
+
+def _scope_text(value,limit):
+    if not isinstance(value,str):return None,False
+    text=value.strip()
+    if not text:return None,False
+    return (text[:limit],True) if len(text)>limit else (text,False)
+
+
+def material_scope(materials,sent_sources,*,input_revision=None,check_revision=None):
+    """Bounded metadata only: what material text lengths were actually sent in this model check."""
+    items=[m for m in materials if isinstance(m,dict)] if isinstance(materials,list) else []
+    sent={}
+    if isinstance(sent_sources,list):
+        for snippet in sent_sources:
+            sid=snippet.get('id') if isinstance(snippet,dict) else None
+            if isinstance(snippet,dict) and snippet.get('kind')=='material' and isinstance(sid,str) and sid and isinstance(snippet.get('text'),str):
+                sent[sid]=len(snippet['text'])
+    id_counts={}
+    for m in items:
+        mid=m.get('id')
+        if isinstance(mid,str):id_counts[mid]=id_counts.get(mid,0)+1
+    summary={'materials_total':len(items),'complete':0,'truncated':0,'not_included':0,'unparsed':0,'empty':0,'duplicate_id':0,'truncated_chars':0,'not_included_chars':0,'names_truncated':0,'rows_stored':0,'rows_omitted':0}
+    rows=[]
+    for m in items:
+        mid=m.get('id') if isinstance(m.get('id'),str) and m.get('id') else None
+        raw_name=m.get('filename') if isinstance(m.get('filename'),str) and m.get('filename').strip() else m.get('name')
+        if isinstance(raw_name,str):
+            parts=[part for part in re.split(r'[/\\]',raw_name.strip()) if part]
+            raw_name=parts[-1] if parts else raw_name
+        name,name_truncated=_scope_text(raw_name,SCOPE_MAX_NAME)
+        if name_truncated:summary['names_truncated']+=1
+        raw_id=m.get('id') if isinstance(m.get('id'),str) else None
+        id_truncated=bool(raw_id is not None and len(raw_id)>SCOPE_MAX_ID)
+        stored_id=raw_id[:SCOPE_MAX_ID] if raw_id is not None else None
+        sha_raw=m.get('sha256')
+        sha=sha_raw.strip()[:SCOPE_MAX_FIELD] if isinstance(sha_raw,str) and sha_raw.strip() else None
+        mode_raw=m.get('reference_mode')
+        reference_mode=mode_raw.strip()[:SCOPE_MAX_FIELD] if isinstance(mode_raw,str) and mode_raw.strip() else None
+        status_raw=m.get('status')
+        recorded_status=status_raw.strip()[:SCOPE_MAX_FIELD] if isinstance(status_raw,str) and status_raw.strip() else None
+        text=m.get('text')
+        text_len=len(text) if isinstance(text,str) else 0
+        if recorded_status!='parsed':
+            state='unparsed';sent_chars=0
+        elif not isinstance(text,str) or not text.strip():
+            state='empty';sent_chars=0
+        elif mid is not None and id_counts.get(mid,0)>1:
+            state='duplicate_id';sent_chars=0
+        elif mid is not None and mid in sent:
+            sent_chars=sent[mid]
+            state='complete' if sent_chars>=text_len else 'truncated'
+        else:
+            state='not_included';sent_chars=0
+        if state=='truncated':
+            summary['truncated']+=1;summary['truncated_chars']+=max(0,text_len-sent_chars)
+        elif state=='not_included':
+            summary['not_included']+=1;summary['not_included_chars']+=text_len
+        else:summary[state]+=1
+        if len(rows)<SCOPE_MAX_ROWS:
+            rows.append({'id':stored_id,'id_truncated':id_truncated,'name':name,'name_truncated':name_truncated,'sha256':sha,'reference_mode':reference_mode,'material_status':recorded_status,'status':state,'total_chars':text_len,'sent_chars':sent_chars})
+    summary['rows_stored']=len(rows)
+    summary['rows_omitted']=len(items)-len(rows)
+    return {'schema_version':1,'kind':'model_material_scope','input_revision':input_revision,'check_revision':check_revision,'carried_by':None,'max_rows':SCOPE_MAX_ROWS,'max_name_chars':SCOPE_MAX_NAME,'materials':rows,'summary':summary}
+
+
 def validate_review(task,review):
     try:
         json.dumps(review,ensure_ascii=False,allow_nan=False).encode('utf-8')
@@ -180,13 +250,19 @@ def require_ready(task):
 class ConflictManager:
     def __init__(self,host):self.h=host
 
-    def save(self,task,review,origin,model_sources=None):
+    def save(self,task,review,origin,model_sources=None,scope=None):
         h=self.h
         checked=validate_model_review(task,review,model_sources) if origin=='model' else validate_review(task,review)
         if not checked['valid']:raise HTTPException(422,'冲突检查失败：'+'；'.join(checked['errors']))
         h.invalidate(task,'冲突清单保存前记录')
         task['conflict_enabled']=True
-        task['conflict_review']={'review':copy.deepcopy(review),'source':origin,'origin_revision':task['revision'],'context_digest':digest(context(task)),'created_at':h.now(),'confirmation':{}}
+        record={'review':copy.deepcopy(review),'source':origin,'origin_revision':task['revision'],'context_digest':digest(context(task)),'created_at':h.now(),'confirmation':{}}
+        if origin=='model':
+            saved_scope=copy.deepcopy(scope) if isinstance(scope,dict) else material_scope(task.get('materials',[]),model_sources)
+            saved_scope['check_revision']=task['revision']
+            saved_scope['carried_by']=None
+            record['material_scope']=saved_scope
+        task['conflict_review']=record
         return h.save_task(task)
 
     def register(self):
@@ -227,7 +303,10 @@ class ConflictManager:
                 task['requirements'].update({k:v.strip() for k,v in option['requirements_patch'].items()})
                 task.setdefault('conflict_decisions',[]).append({'conflict':copy.deepcopy(row),'selected_option':copy.deepcopy(option),'before':before,'after':{k:task['requirements'][k] for k in option['requirements_patch']},'source_revision':original_revision,'result_revision':task['revision'],'created_at':h.now()})
                 remaining=[r for r in state['record']['review']['conflicts'] if r['id']!=row['id']]
-                task['conflict_review']={'review':{'schema_version':1,'conflicts':copy.deepcopy(remaining),'notes':'已将明确选择写回需求；剩余分歧须重新核对，未声明已全面消除冲突。'},'source':'user_decision','origin_revision':task['revision'],'context_digest':state['record']['context_digest'] if remaining else digest(context(task)),'created_at':h.now(),'confirmation':{}}
+                record={'review':{'schema_version':1,'conflicts':copy.deepcopy(remaining),'notes':'已将明确选择写回需求；剩余分歧须重新核对，未声明已全面消除冲突。'},'source':'user_decision','origin_revision':task['revision'],'context_digest':state['record']['context_digest'] if remaining else digest(context(task)),'created_at':h.now(),'confirmation':{}}
+                if isinstance(state['record'].get('material_scope'),dict):
+                    carried=copy.deepcopy(state['record']['material_scope']);carried['carried_by']='user_decision';record['material_scope']=carried
+                task['conflict_review']=record
                 return h.save_task(task)
 
         @h.app.post('/api/tasks/{item_id}/conflicts/dismiss')
@@ -250,14 +329,17 @@ class ConflictManager:
                 h.invalidate(task,'失效冲突来源删除后明确撤销前保存')
                 task.setdefault('conflict_dismissals',[]).append({'conflict':copy.deepcopy(row),'reason':reason.strip(),'missing_material_ids':copy.deepcopy(missing),'source_revision':original_revision,'result_revision':task['revision'],'created_at':h.now()})
                 remaining=[r for r in state['record']['review']['conflicts'] if r.get('id')!=payload.conflict_id]
-                task['conflict_review']={'review':{'schema_version':1,'conflicts':copy.deepcopy(remaining),'notes':'来源资料已被移除，用户明确撤销了这一行失效冲突；未判定相关事实为假，也不代表所有来源一致。其余未决分歧仍需重新核对。'},'source':'explicit_source_dismissal','origin_revision':task['revision'],'context_digest':state['record']['context_digest'] if remaining else digest(context(task)),'created_at':h.now(),'confirmation':{}}
+                record={'review':{'schema_version':1,'conflicts':copy.deepcopy(remaining),'notes':'来源资料已被移除，用户明确撤销了这一行失效冲突；未判定相关事实为假，也不代表所有来源一致。其余未决分歧仍需重新核对。'},'source':'explicit_source_dismissal','origin_revision':task['revision'],'context_digest':state['record']['context_digest'] if remaining else digest(context(task)),'created_at':h.now(),'confirmation':{}}
+                if isinstance(state['record'].get('material_scope'),dict):
+                    carried=copy.deepcopy(state['record']['material_scope']);carried['carried_by']='explicit_source_dismissal';record['material_scope']=carried
+                task['conflict_review']=record
                 return h.save_task(task)
 
         @h.app.post('/api/tasks/{item_id}/conflicts/generate')
         async def generate(item_id:str,payload:Revision):
             from .bounded_suggestions import suggest
             import json
-            sent={'sources':None}
+            sent={'sources':None,'material_scope':None}
             def messages(task):
                 available=sources(task);ordered=sorted(available,key=lambda k:k[0]=='version');snippets=[];remaining=24000
                 for kind,sid in ordered:
@@ -265,6 +347,7 @@ class ConflictManager:
                     if excerpt:snippets.append({'kind':kind,'id':sid,'text':excerpt,'excerpt_truncated':len(excerpt)<len(text)})
                 if not snippets:raise HTTPException(422,'请先提供需求或可解析资料，不能对空内容声称已检查。')
                 sent['sources']=copy.deepcopy(snippets)
+                sent['material_scope']=material_scope(task.get('materials',[]),snippets,input_revision=task['revision'])
                 prompt=load_contract(h.PROJECT_ROOT,'conflict-contract.md')
                 known=[{'id':r['id'],'title':r['title'],'source_refs':[{'kind':s['kind'],'id':s['id']} for s in r['sources']]} for r in (task.get('conflict_review') or {}).get('review',{}).get('conflicts',[])]
                 decisions=[{'conflict_id':d['conflict']['id'],'title':d['conflict']['title'],'option_id':d['selected_option']['id'],'label':d['selected_option']['label'],'result_revision':d['result_revision']} for d in task.get('conflict_decisions',[])[-10:]]
@@ -272,5 +355,5 @@ class ConflictManager:
             def validate(task,review):
                 return validate_model_review(task,review,sent['sources'])
             def apply(task,review):
-                return self.save(task,review,'model',sent['sources'])
+                return self.save(task,review,'model',sent['sources'],sent['material_scope'])
             return await suggest(h,item_id,payload.revision,'conflicts',messages,validate,apply)

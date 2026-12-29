@@ -2,7 +2,7 @@ import {useOwnedActivity} from './useActivityOwnership';
 import {useEffect,useRef,useState} from 'react';
 import {
  type ConflictContext,type ConflictSource,type EvidenceMaterial,type EvidenceVersion,
- describeSourceEvidence,loadResponseUsable,postResultUsable,stateMatchesTask,
+ describeSourceEvidence,describeMaterialScope,loadResponseUsable,postResultUsable,stateMatchesTask,
 } from './conflictEvidence';
 type Option={id:string;label:string;requirements_patch:Record<string,string>;experience:string;cost:string;manual_work:string};
 type Conflict={id:string;title:string;sources:ConflictSource[];question:string;options:Option[];recommended_option_id:string;recommendation_reason:string};
@@ -10,7 +10,7 @@ type Review={schema_version:number;conflicts:Conflict[];notes:string};
 type DismissalCandidate={conflict_id:string;missing_material_ids:string[]};
 type Decision={conflict:Conflict;selected_option:Option;before:Record<string,string>;after:Record<string,string>;source_revision:number;result_revision:number};
 type Dismissal={conflict:Conflict;reason:string;missing_material_ids:string[];source_revision:number;result_revision:number;created_at:string};
-type State={task_id:string;enabled:boolean;record:{review:Review;source:string;origin_revision:number}|null;revision:number;stale:boolean;confirmed:boolean;review_token:string;blockers:string[];decisions:Decision[];dismissal_candidates:DismissalCandidate[];dismissals:Dismissal[]};
+type State={task_id:string;enabled:boolean;record:{review:Review;source:string;origin_revision:number;material_scope?:unknown}|null;revision:number;stale:boolean;confirmed:boolean;review_token:string;blockers:string[];decisions:Decision[];dismissal_candidates:DismissalCandidate[];dismissals:Dismissal[]};
 type TaskProp={id:string;revision:number;requirements:Record<'goal'|'audience'|'input'|'output'|'rules'|'knowledge'|'exceptions'|'tests',string>;materials?:EvidenceMaterial[];versions?:EvidenceVersion[]};
 type ScopeEditor={scope:string;text:string;dirty:boolean};
 async function request<T>(path:string,method='GET',body?:unknown):Promise<T>{const response=await fetch(`/api${path}`,{method,headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});const value=await response.json();if(!response.ok)throw Error(typeof value.detail==='string'?value.detail:`请求失败（HTTP ${response.status}）`);return value;}
@@ -165,6 +165,7 @@ export default function ConflictPanel({task,blocked,onDirty,onActivity:reportAct
   <button className="secondary full" disabled={unavailable||dirty} onClick={()=>void act('请求模型检查需求冲突','/conflicts/generate',{revision:task.revision})}>请求模型检查需求冲突</button>
   {working&&<p role="status">{working}。模型检查受本轮时间与费用估算限制，进度和暂停见下方；已派发调用不能撤回。</p>}
   {state?.record&&<><p className="hint">来源：{state.record.source==='model'?'模型建议':state.record.source==='user_decision'?'用户裁定':state.record.source==='explicit_source_dismissal'?'明确撤销失效来源':'人工检查'} · 原修订 v{state.record.origin_revision}</p><div className="callout">{state.record.review.notes}</div>
+  {(()=>{const materialScope=describeMaterialScope(state.record,{stale:state.stale});return <div className="conflict-material-scope"><p className="hint"><b>{materialScope.title}</b></p><p className="hint">{materialScope.summary}</p>{materialScope.notes.map((line,i)=><p className="hint" role="note" key={i}>{line}</p>)}{materialScope.rows.length>0&&<details><summary>逐份材料名称／ID／摘要／发送字数 · {materialScope.rows.length} 份</summary>{materialScope.rows.map((row,i)=><div className="callout" key={`${row.id}-${i}`}><b>{row.title}</b>{row.meta.map((line,j)=><div className="hint" key={j}>{line}</div>)}</div>)}</details>}</div>})()}
   {state.stale&&<p className="hint">检查已过期：以下为旧引文；旧材料来源只保留引文与ID，不按当前材料重新标注名称、摘要或参考方式，也不能用同名新材料替代。</p>}
   {state.record.review.conflicts.map(row=>{const choice=row.options.find(o=>o.id===choices[row.id]);const candidate=state.dismissal_candidates.find(c=>c.conflict_id===row.id);return <details className="conflict-item" key={row.id} open><summary>{row.id} · {row.title}</summary><p>{row.question}</p>{row.sources.map((source,i)=>{const evidence=describeSourceEvidence(source,{materials:task.materials,versions:task.versions,stale:state.stale});return <blockquote key={i}><small>{source.kind} / {source.id}</small><div><b>{evidence.title}</b></div>{evidence.meta.map((line,j)=><div key={j} className="hint">{line}</div>)}{evidence.limitations.map((line,j)=><div key={j} className="callout amber" role="note">{line}</div>)}<p>{source.quote}</p></blockquote>})}
    <div className="callout">推荐：{row.options.find(o=>o.id===row.recommended_option_id)?.label}。理由：{row.recommendation_reason}。尚未替你选择。</div>

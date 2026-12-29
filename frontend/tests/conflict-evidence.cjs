@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const ts=require('../node_modules/typescript');
 require.extensions['.ts']=(module,filename)=>module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,filename);
 const {
- describeSourceEvidence,loadResponseUsable,postResultUsable,stateMatchesTask,
+ describeSourceEvidence,describeMaterialScope,loadResponseUsable,postResultUsable,stateMatchesTask,
 }=require('../src/conflictEvidence.ts');
 
 let passed=0;
@@ -112,6 +112,52 @@ check(()=>{
  const currentRequirement=describeSourceEvidence({kind:'requirement',id:'knowledge',quote:'当前知识'},{});
  assert.equal(currentRequirement.title,'需求字段 · 知识与依赖（knowledge）');
  assert.deepEqual(currentRequirement.limitations,[]);
+});
+
+check(()=>{
+ const record=deepFreeze({source:'model',origin_revision:6,material_scope:{schema_version:1,kind:'model_material_scope',input_revision:5,check_revision:6,carried_by:null,max_rows:50,max_name_chars:120,materials:[
+  {id:'m-1',name:'退款政策.md',sha256:'111111111111aaaa',reference_mode:'borrow',status:'complete',material_status:'parsed',total_chars:20,sent_chars:20},
+  {id:'m-2',name:'退款政策.md',sha256:'111111111111aaaa',reference_mode:'preserve',status:'truncated',material_status:'parsed',total_chars:7000,sent_chars:6000},
+  {id:'m-3',name:'未读.pdf',status:'unparsed',material_status:'needs_input',total_chars:0,sent_chars:0},
+ ],summary:{materials_total:4,complete:1,truncated:1,not_included:1,unparsed:1,empty:0,duplicate_id:0,truncated_chars:1000,not_included_chars:5,names_truncated:1,rows_stored:3,rows_omitted:1}}});
+ const view=describeMaterialScope(record,{stale:true});
+ assert(view.title.includes('模型输入 v5，结果保存 v6'));
+ assert(view.summary.includes('检查时共有材料 4 份')&&view.summary.includes('截断 1')&&view.summary.includes('未纳入 1')&&view.summary.includes('未解析 1'));
+ assert(view.summary.includes('截断共少送 1000 字')&&view.summary.includes('未纳入共 5 字未发送'));
+ assert(view.summary.includes('另有 1 份因行数上限未记录')&&view.summary.includes('名称超长已截断'));
+ assert.equal(view.rows.length,3);
+ assert(view.rows[0].title.includes('完整送审')&&view.rows[0].meta.includes('名称：退款政策.md')&&view.rows[0].meta.includes('ID：m-1'));
+ assert(view.rows[0].meta.includes('sha256（前12位）：111111111111'));
+ assert(view.rows[1].meta.includes('ID：m-2')&&view.rows[1].meta.includes('发送 6000 字／原文本 7000 字'));
+ assert(view.rows[2].meta.includes('材料状态：needs_input'));
+ assert(view.notes.some(line=>line.includes('不宣称已核对全文')));
+ assert(view.notes.some(line=>line.includes('未读内容不代表没有分歧')));
+ assert(view.notes.some(line=>line.includes('当时保存的范围快照')&&line.includes('不按当前材料补写')));
+ const text=JSON.stringify(view);
+ assert(!text.includes('材料正文不得显示'));
+ const carried=describeMaterialScope({source:'user_decision',material_scope:{...record.material_scope,carried_by:'user_decision'}});
+ assert(carried.title.includes('模型输入 v5，结果保存 v6'));
+ assert(carried.notes.some(line=>line.includes('沿用原模型检查（模型输入 v5，结果保存 v6）')&&line.includes('不是裁定或撤销后重新生成的模型范围')));
+ const missingInput=describeMaterialScope({source:'model',material_scope:{schema_version:1,kind:'model_material_scope',check_revision:9,materials:[],summary:{materials_total:0}}});
+ assert(missingInput.title.includes('模型输入 v未记录，结果保存 v9'));
+ assert(!missingInput.title.includes('模型输入 v8'));
+});
+
+check(()=>{
+ const old=describeMaterialScope({source:'model',origin_revision:3});
+ assert(old.title.includes('旧记录未记录')&&old.summary.includes('不能按当前材料补查'));
+ const legacyDecision=describeMaterialScope({source:'user_decision',origin_revision:4});
+ assert(legacyDecision.title.includes('旧记录未记录'));
+ const manual=describeMaterialScope({source:'manual',origin_revision:3,material_scope:{schema_version:1,kind:'model_material_scope',materials:[],summary:{}}});
+ assert(manual.title.includes('人工记录不生成')&&manual.summary.includes('不会为人工记录补造'));
+ assert.equal(manual.rows.length,0);
+ const broken=describeMaterialScope({source:'model',material_scope:{schema_version:2,kind:'other'}});
+ assert(broken.title.includes('无法识别')&&broken.summary.includes('不按当前材料补写'));
+ assert.doesNotThrow(()=>describeMaterialScope(null));
+ assert.doesNotThrow(()=>describeMaterialScope({source:'model',material_scope:{schema_version:1,kind:'model_material_scope',materials:'bad',summary:null}}));
+ const longName=describeMaterialScope({source:'model',material_scope:{schema_version:1,kind:'model_material_scope',check_revision:5,materials:[{id:'m-1',name:'名称'.repeat(100),status:'complete',total_chars:4,sent_chars:4,name_truncated:true}],summary:{materials_total:1,complete:1}}});
+ assert(longName.rows[0].meta.some(line=>line.includes('名称超过长度上限')));
+ assert(longName.rows[0].meta.some(line=>line.includes('发送 4 字／原文本 4 字')));
 });
 
 check(()=>{
