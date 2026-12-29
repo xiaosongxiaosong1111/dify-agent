@@ -108,9 +108,39 @@ def order_check():
     ('DEMO-001','订单号：DEMO-001，请查',False),('DEMO-001','查询DEMO-001订单',False),
     ('DEMO-001','DEMO-001和DEMO-001',False),('A','查 A',False),
     ('A'*64,'单号'+'A'*64+'结束',False),('UNLISTED-DEMO','查询UNLISTED-DEMO',False),
-    (' DEMO-001 ','DEMO-001',True),('DEMO-001',' DEMO-001 ',True)])
+    (' DEMO-001 ','DEMO-001',True),('DEMO-001',' DEMO-001 ',True),
+    ('DEMO-001','Check order DEMO-001',False),('DEMO-001','Please check DEMO-001 status',False),
+    ('DEMO-001','Hello, check order DEMO-001',False),('DEMO-001','Check order DEMO-001, please',False),
+    ('DEMO-001','查询DEMO-001的物流状态',False),('DEMO-001','查 DEMO-001, please',False),
+    ('ABC','查询 ABC、ABC',False),('123','查询 123 123',False),('A','查 A 或 A',False)])
 def test_order_check_accepts_valid_format_and_exact_literal_evidence(order_no,query,is_followup):
     assert order_check()(order_no,query,is_followup)=={'has_order':True}
+
+
+@pytest.mark.parametrize('order_no,query',[
+    ('DEMO-001','查询订单 DEMO-001 和 UNLISTED-DEMO'),
+    ('UNLISTED-DEMO','查询订单 DEMO-001 和 UNLISTED-DEMO'),
+    ('DEMO-001','查询DEMO-001、UNLISTED-DEMO'),
+    ('DEMO-001','查询DEMO-001或UNLISTED-DEMO'),
+    ('DEMO-001','查询DEMO-001，UNLISTED-DEMO'),
+    ('DEMO-001','查询DEMO-001,UNLISTED-DEMO'),
+    ('DEMO-001','查询DEMO-001/UNLISTED-DEMO'),
+    ('DEMO-001','查询 DEMO-001 UNLISTED-DEMO'),
+    ('123','查询 123 和 456'),
+    ('456','查询订单 123/456'),
+    ('A1_2','查询 A1_2 和 B2'),
+    ('B-3','查询 A1、B-3、C4'),
+    ('ABC','查询订单 ABC、DEF'),
+    ('DEF','查询订单 ABC 和 DEF'),
+    ('ABC','查询ABC/DEF'),
+    ('ABC','ABC or DEF'),
+    ('DEMO-001','查询 DEMO-001 和 ABC'),
+    ('DEMO-001','DEMO-001 and XYZ'),
+    ('XYZ','DEMO-001 and XYZ'),
+    ('XYZ','XYZ or 123'),
+    ('123','XYZ or 123')])
+def test_order_check_conservatively_rejects_parallel_different_identifiers(order_no,query):
+    assert order_check()(order_no,query,False)=={'has_order':False}
 
 
 @pytest.mark.parametrize('order_no,query,is_followup',[

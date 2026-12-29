@@ -131,6 +131,55 @@ def test_valid_literal_unknown_order_queries_once_without_marking_found():
     assert answer.startswith('【模拟订单查询，非真实订单】') and '合成样例中没有该订单' in answer
     assert seen.count('order_lookup')==1 and not pending(s)
 
+
+@pytest.mark.parametrize('query,extracted',[
+    ('查询订单 DEMO-001 和 UNLISTED-DEMO','DEMO-001'),
+    ('查询订单 DEMO-001 和 UNLISTED-DEMO','UNLISTED-DEMO'),
+    ('查询DEMO-001、UNLISTED-DEMO','DEMO-001'),
+    ('查询DEMO-001或UNLISTED-DEMO','UNLISTED-DEMO'),
+    ('查询DEMO-001，UNLISTED-DEMO','DEMO-001'),
+    ('查询DEMO-001, UNLISTED-DEMO','DEMO-001'),
+    ('查询DEMO-001/UNLISTED-DEMO','DEMO-001'),
+    ('查询 DEMO-001 UNLISTED-DEMO','DEMO-001'),
+    ('查询 123 和 456','123'),
+    ('查询订单 A1 和 B2','B2'),
+    ('查询 A1_2 / B-3 / C4','A1_2'),
+    ('查询订单 ABC、DEF','ABC'),
+    ('查询订单 ABC 和 DEF','DEF'),
+    ('DEMO-001 and XYZ','DEMO-001'),
+    ('DEMO-001 and XYZ','XYZ'),
+    ('XYZ or 123','XYZ'),
+    ('XYZ or 123','123')])
+def test_parallel_different_identifiers_ask_again_then_single_followup_queries_once(query,extracted):
+    p=graph();s=state(p)
+    answer,seen=turn(p,query,s,category='order',order_no=extracted)
+    assert answer==inputs()['missing_order_reply'] and 'order_lookup' not in seen and pending(s)
+    answer,seen=turn(p,extracted,s,order_no=extracted,forbid_classifier=True)
+    assert answer.startswith('【模拟订单查询，非真实订单】') and seen.count('order_lookup')==1 and not pending(s)
+
+
+@pytest.mark.parametrize('query,extracted',[
+    ('Check order DEMO-001','DEMO-001'),
+    ('Please check DEMO-001 status','DEMO-001'),
+    ('Hello, check order DEMO-001','DEMO-001'),
+    ('Check order DEMO-001, please','DEMO-001'),
+    ('查询订单 DEMO-001 和 DEMO-001','DEMO-001'),
+    ('查询订单 ABC、ABC','ABC')])
+def test_single_explained_or_repeated_identifier_still_queries_once(query,extracted):
+    p=graph();s=state(p)
+    answer,seen=turn(p,query,s,category='order',order_no=extracted)
+    assert answer.startswith('【模拟订单查询，非真实订单】') and seen.count('order_lookup')==1 and not pending(s)
+
+
+def test_compiled_native_template_keeps_parallel_ambiguity_guard():
+    p=graph();text,checked=compile_workflow_plan({**context(),'workflow_plan':p});assert checked['valid']
+    native=yaml.safe_load(text)
+    code=next(n for n in native['workflow']['graph']['nodes'] if n['id']=='validate_order')['data']['code']
+    scope={};exec(code,scope)
+    assert scope['main']('DEMO-001','查询订单 DEMO-001 和 UNLISTED-DEMO',False)=={'has_order':False}
+    assert scope['main']('UNLISTED-DEMO','查询订单 DEMO-001 和 UNLISTED-DEMO',False)=={'has_order':False}
+    assert scope['main']('DEMO-001','Check order DEMO-001',False)=={'has_order':True}
+
 def test_native_boolean_declarations_and_unique_writers_roundtrip():
     p=graph();before=copy.deepcopy(p);text,checked=compile_workflow_plan({**context(),'workflow_plan':p});assert checked['valid']
     native=yaml.safe_load(text);rows=native['workflow']['conversation_variables']
