@@ -36,7 +36,20 @@ const MAX_GROUPS=100;
 const MAX_TOKEN_TOTAL=5e15;
 const MAX_COUNT=5000;
 const MAX_SAMPLES=12;
-const CANDIDATE_REASONS=new Set<string>(['not_paired','in_flight','no_success','multiple_success','missing_record','duplicate_record','legacy_record','mismatch','corrupt_record','ambiguous_inputs','limit_exceeded']);
+const CANDIDATE_REASON_TEXT:Record<string,string>={
+ not_paired:'两侧尚未形成已配对记录',
+ in_flight:'存在进行中操作或在途调用',
+ no_success:'至少一侧没有成功的建议生成操作',
+ multiple_success:'至少一侧存在多次成功操作，不能择一猜测',
+ missing_record:'缺少对应成功操作的已保存建议记录',
+ duplicate_record:'同一成功操作关联了多条建议记录',
+ legacy_record:'旧记录缺少可关联的操作来源信息',
+ mismatch:'建议记录与操作的任务、修订、角色、路由或模型身份不一致',
+ corrupt_record:'建议记录结构、原摘要校验或建议内容不完整不可信',
+ ambiguous_inputs:'候选内存在重复输入，无法唯一配对',
+ limit_exceeded:'已保存建议记录数量超过有界核对范围',
+};
+const CANDIDATE_REASONS=new Set<string>(Object.keys(CANDIDATE_REASON_TEXT));
 const CANDIDATE_KEYS=new Set<string>(['status','reason','main_samples','light_samples','only_main','only_light','same_input_same_rule','same_input_rule_changed','main_open_issues','light_open_issues','main_route','light_route']);
 const CANDIDATE_NULL_FIELDS=['main_samples','light_samples','only_main','only_light','same_input_same_rule','same_input_rule_changed','main_open_issues','light_open_issues','main_route','light_route'] as const;
 const CANDIDATE_RECORD_REASONS=new Set<string>(['missing_record','duplicate_record','legacy_record','mismatch','corrupt_record','ambiguous_inputs','limit_exceeded']);
@@ -184,4 +197,198 @@ export function validCaseRouteComparison(value:unknown,taskId:string,revision:nu
   seen.add(key);
  }
  return true;
+}
+
+const evidenceError=()=>Error('同输入对比脱敏证据未通过白名单或身份核对，未保存文件。');
+const READ_AT_PATTERN=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+function validReadAt(v:unknown):v is string{
+ if(typeof v!=='string'||!READ_AT_PATTERN.test(v))return false;
+ const d=new Date(v);
+ return !Number.isNaN(d.getTime())&&d.toISOString()===v;
+}
+function evidenceCount(v:unknown,max=MAX_COUNT){
+ if(!Number.isSafeInteger(v)||Number(v)<0||Number(v)>max)throw evidenceError();
+ return Number(v);
+}
+function evidenceDecimal(v:unknown){
+ if(!decimal(v))throw evidenceError();
+ return v;
+}
+function projectTokens(v:unknown){
+ if(!object(v))throw evidenceError();
+ const token=(t:unknown)=>{
+  if(!object(t))throw evidenceError();
+  return {known:evidenceCount(t.known,MAX_TOKEN_TOTAL),missing:evidenceCount(t.missing,MAX_COUNT)};
+ };
+ return {input:token(v.input),output:token(v.output),total:token(v.total)};
+}
+function projectMetric(v:unknown){
+ if(!object(v))throw evidenceError();
+ if(!object(v.tokens))throw evidenceError();
+ return {
+  calls:evidenceCount(v.calls),
+  returned:evidenceCount(v.returned),
+  failed_or_interrupted:evidenceCount(v.failed_or_interrupted),
+  pending:evidenceCount(v.pending),
+  outcome_unknown:evidenceCount(v.outcome_unknown),
+  estimated_usd:evidenceDecimal(v.estimated_usd),
+  declared_bill_usd:evidenceDecimal(v.declared_bill_usd),
+  known_cost_count:evidenceCount(v.known_cost_count),
+  unknown_cost_count:evidenceCount(v.unknown_cost_count),
+  held_usd:evidenceDecimal(v.held_usd),
+  held_unknown_count:evidenceCount(v.held_unknown_count),
+  tokens:projectTokens(v.tokens),
+  elapsed_seconds:evidenceDecimal(v.elapsed_seconds),
+  elapsed_missing:evidenceCount(v.elapsed_missing),
+ };
+}
+function projectUpgrade(v:unknown){
+ if(!object(v))throw evidenceError();
+ return {
+  unrecorded_operations:evidenceCount(v.unrecorded_operations),
+  triggered_operations:evidenceCount(v.triggered_operations),
+  succeeded_after_upgrade:evidenceCount(v.succeeded_after_upgrade),
+  in_progress_after_upgrade:evidenceCount(v.in_progress_after_upgrade),
+  not_succeeded_after_upgrade:evidenceCount(v.not_succeeded_after_upgrade),
+  triggered_without_transfer_ledger:evidenceCount(v.triggered_without_transfer_ledger),
+  transfer_metrics:projectMetric(v.transfer_metrics),
+  upgrade_extra_calls:evidenceCount(v.upgrade_extra_calls),
+  ordinary_retry_calls:evidenceCount(v.ordinary_retry_calls),
+  unattributed_extra_calls:evidenceCount(v.unattributed_extra_calls),
+ };
+}
+function projectSide(v:unknown,role:'main'|'light'){
+ if(!object(v))throw evidenceError();
+ const hasUpgrade=v.upgrade!==undefined;
+ return {
+  operations:evidenceCount(v.operations),
+  succeeded:evidenceCount(v.succeeded),
+  paused:evidenceCount(v.paused),
+  interrupted:evidenceCount(v.interrupted),
+  active:evidenceCount(v.active),
+  extra_calls:evidenceCount(v.extra_calls),
+  metrics:projectMetric(v.metrics),
+  upgrade:hasUpgrade?projectUpgrade(v.upgrade):null,
+  upgrade_missing:!hasUpgrade,
+  upgrade_missing_note:hasUpgrade?null:(role==='main'
+   ?'旧版响应未记录主侧路由明细，缺失保持，不能区分重试、升级与未知。'
+   :'旧版响应未记录升级来源明细，缺失保持，不能区分重试、升级与未知。'),
+  upgrade_note:hasUpgrade
+   ?(role==='main'
+    ?'主侧路由明细：普通同路重试、未知／无法归属额外次数与旧记录未记录路由来源操作。'
+    :'升级转主调用与费用是轻量侧已计入合计的子集，不是额外费用；升级后成功不代表轻量模型独立通过。')
+   :null,
+ };
+}
+function projectCandidate(v:unknown){
+ if(!object(v))throw evidenceError();
+ const status=v.status;
+ if(status!=='compared'&&status!=='not_compared')throw evidenceError();
+ const reason=v.reason;
+ let reasonLabel:string|null=null;
+ if(status==='compared'){
+  if(reason!==null)throw evidenceError();
+ }else{
+  if(typeof reason!=='string'||!Object.hasOwn(CANDIDATE_REASON_TEXT,reason))throw evidenceError();
+  reasonLabel=CANDIDATE_REASON_TEXT[reason];
+ }
+ const nullableSample=(x:unknown)=>{
+  if(status==='compared'){
+   if(x===null)throw evidenceError();
+   return evidenceCount(x,MAX_SAMPLES);
+  }
+  if(x!==null)throw evidenceError();
+  return null;
+ };
+ const mainSamples=nullableSample(v.main_samples),lightSamples=nullableSample(v.light_samples);
+ const onlyMain=nullableSample(v.only_main),onlyLight=nullableSample(v.only_light);
+ const sameRule=nullableSample(v.same_input_same_rule),ruleChanged=nullableSample(v.same_input_rule_changed);
+ const mainIssues=nullableSample(v.main_open_issues),lightIssues=nullableSample(v.light_open_issues);
+ const mainRoute=v.main_route,lightRoute=v.light_route;
+ if(status==='compared'){
+  if(mainRoute!=='main'||(lightRoute!=='light'&&lightRoute!=='light_upgrade'))throw evidenceError();
+ }else if(mainRoute!==null||lightRoute!==null)throw evidenceError();
+ return {
+  status,
+  reason:status==='compared'?null:(reason as string),
+  not_compared_reason_label:reasonLabel,
+  main_samples:mainSamples,
+  light_samples:lightSamples,
+  only_main:onlyMain,
+  only_light:onlyLight,
+  same_input_same_rule:sameRule,
+  same_input_rule_changed:ruleChanged,
+  main_open_issues:mainIssues,
+  light_open_issues:lightIssues,
+  main_route:status==='compared'?'main' as const:null,
+  light_route:status==='compared'?lightRoute as 'light'|'light_upgrade':null,
+  status_note:status==='compared'
+   ?'已匹配两份建议；只按首轮及后续轮次整组输入配对，忽略名称与展示 ID；同输入规则有变仅计数，结构相同或不同不代表质量优劣或节省。'
+   :'未对比不影响已记录的用量与调用；不判断模型优劣，业务质量与节省仍未验证。',
+ };
+}
+function projectGroup(v:unknown){
+ if(!object(v))throw evidenceError();
+ if(typeof v.input_sha256!=='string'||!/^[a-f0-9]{64}$/.test(v.input_sha256))throw evidenceError();
+ const revision=evidenceCount(v.revision,Number.MAX_SAFE_INTEGER);
+ if(revision<1)throw evidenceError();
+ if(typeof v.paired!=='boolean')throw evidenceError();
+ const hasCandidate=v.candidate_comparison!==undefined;
+ return {
+  input_sha256:v.input_sha256,
+  revision,
+  paired:v.paired,
+  paired_note:v.paired?'配对仅表示两侧各有已结束且有账本证据的记录。':'单侧或仅在途，不作通过比较。',
+  main:projectSide(v.main,'main'),
+  light:projectSide(v.light,'light'),
+  candidate_comparison:hasCandidate?projectCandidate(v.candidate_comparison):null,
+  candidate_comparison_missing:!hasCandidate,
+  candidate_comparison_missing_note:hasCandidate?null:'旧版响应未包含建议内容结构对比，缺失保持，未补造通过结论。',
+ };
+}
+
+/** Whitelist-projects a re-validated snapshot into a fixed read-only evidence document. */
+export function caseRouteComparisonEvidence(value:unknown,taskId:string,revision:number,readAt:string){
+ if(!validCaseRouteComparison(value,taskId,revision))throw evidenceError();
+ if(!validReadAt(readAt))throw evidenceError();
+ const groups=value.groups.map(projectGroup);
+ const pairedGroups=groups.filter(g=>g.paired).length;
+ const candidateCompared=groups.filter(g=>g.candidate_comparison?.status==='compared').length;
+ const candidateNotCompared=groups.filter(g=>g.candidate_comparison?.status==='not_compared').length;
+ const candidateMissing=groups.filter(g=>g.candidate_comparison_missing).length;
+ return {
+  export_schema_version:1 as const,
+  export_kind:'case_route_comparison_evidence' as const,
+  source_schema_version:1 as const,
+  task_id:taskId,
+  task_revision:revision,
+  source_verification:'saved_case_proposal_routes_only' as const,
+  network_requested:false as const,
+  ledger_changed:false as const,
+  business_quality_verified:false as const,
+  savings_verified:false as const,
+  page_read_at_utc:readAt,
+  page_read_at_note:'页面读取时间为本机浏览器 UTC ISO 时刻，非后台结算时间。',
+  desensitization_scope:'仅含任务ID、输入摘要及已保存对比的计数与费用字符串；不含建议正文、原始输入输出、供应商或模型标识及凭据。',
+  claims_note:'不代表业务质量、节省费用或供应商账单；未调用模型、Dify或改动预算与账本。',
+  transfer_subtotal_note:'升级转主调用与费用的子计已计入轻量侧合计，不是额外费用；升级后成功不代表轻量模型独立通过。',
+  legacy_missing_note:'旧版响应缺失的字段保持缺失并明确标注，未补造结论。',
+  excluded_history_present:value.excluded_history_present,
+  unmatched_legacy_runs:evidenceCount(value.unmatched_legacy_runs,Number.MAX_SAFE_INTEGER),
+  excluded_case_entries:evidenceCount(value.excluded_case_entries,Number.MAX_SAFE_INTEGER),
+  total_groups:groups.length,
+  paired_groups:pairedGroups,
+  unpaired_groups:groups.length-pairedGroups,
+  candidate_present_groups:candidateCompared+candidateNotCompared,
+  candidate_compared_groups:candidateCompared,
+  candidate_not_compared_groups:candidateNotCompared,
+  candidate_missing_groups:candidateMissing,
+  groups_note:groups.length===0?'暂无可比较的同输入记录，未形成对比；未启用轻量不等于已有结果，不评价。':null,
+  groups,
+ };
+}
+
+export function caseRouteComparisonEvidenceFilename(revision:number,readAt:string){
+ if(!Number.isSafeInteger(revision)||revision<1||!validReadAt(readAt))throw evidenceError();
+ return `sierra-case-route-comparison-r${revision}-${readAt.replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z').toLowerCase()}.json`;
 }

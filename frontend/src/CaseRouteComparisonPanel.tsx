@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {usdText} from './MoneyText';
-import {validCaseRouteComparison,type CandidateComparison,type CandidateComparisonReason,type CaseRouteComparison as Snapshot,type RouteGroup,type RouteSide} from './caseRouteComparison';
+import {caseRouteComparisonEvidence,caseRouteComparisonEvidenceFilename,validCaseRouteComparison,type CandidateComparison,type CandidateComparisonReason,type CaseRouteComparison as Snapshot,type RouteGroup,type RouteSide} from './caseRouteComparison';
 
 const REASON_LABELS:Record<CandidateComparisonReason,string>={
  not_paired:'两侧尚未形成已配对记录',
@@ -73,13 +73,14 @@ function Group({group}:{group:RouteGroup}){
 
 export default function CaseRouteComparisonPanel({taskId,revision,stamp}:{taskId:string;revision:number;stamp:string}){
  const [value,setValue]=useState<Snapshot|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(false);
+ const [meta,setMeta]=useState<{taskId:string;revision:number;stamp:string;readAt:string}|null>(null),[downloadError,setDownloadError]=useState('');
  const epoch=useRef(0),controller=useRef<AbortController|null>(null),activeTicket=useRef<number|null>(null);
- useEffect(()=>{epoch.current++;controller.current?.abort();activeTicket.current=null;setValue(null);setError('');setLoading(false);return()=>{epoch.current++;controller.current?.abort();activeTicket.current=null}},[taskId,revision,stamp]);
+ useEffect(()=>{epoch.current++;controller.current?.abort();activeTicket.current=null;setValue(null);setMeta(null);setDownloadError('');setError('');setLoading(false);return()=>{epoch.current++;controller.current?.abort();activeTicket.current=null}},[taskId,revision,stamp]);
  const read=async()=>{
   if(activeTicket.current!==null)return;
   const ticket=++epoch.current,active=new AbortController();
   controller.current?.abort();controller.current=active;activeTicket.current=ticket;
-  setLoading(true);setError('');setValue(null);
+  setLoading(true);setError('');setValue(null);setMeta(null);setDownloadError('');
   const timer=setTimeout(()=>active.abort(),15000);
   try{
    const response=await fetch(`/api/tasks/${taskId}/budget/case-route-comparison?revision=${revision}`,{cache:'no-store',signal:active.signal});
@@ -88,14 +89,25 @@ export default function CaseRouteComparisonPanel({taskId,revision,stamp}:{taskId
    if(ticket!==epoch.current)return;
    if(!response.ok)throw new FixedReadError(response.status===409?'任务修订已变化，请刷新后再读取。':response.status===404?'当前任务或同输入对比接口不存在，请核对本机服务版本。':`同输入对比读取失败（HTTP ${response.status}），未改动账本。`);
    if(!validCaseRouteComparison(data,taskId,revision))throw new FixedReadError('同输入对比的身份、版本、摘要或计数未通过核对，未显示部分结果。');
-   setValue(data);
+   setValue(data);setMeta({taskId,revision,stamp,readAt:new Date().toISOString()});
   }catch(e){
    if(ticket!==epoch.current)return;
-   setValue(null);
+   setValue(null);setMeta(null);
    if(active.signal.aborted)setError('同输入对比读取超时；未改动账本，请按需重新读取。');
    else if(e instanceof FixedReadError)setError(e.message);
    else setError('同输入对比读取失败；未改动账本，请稍后重试。');
   }finally{clearTimeout(timer);if(ticket===epoch.current){activeTicket.current=null;setLoading(false)}}
+ };
+ const download=()=>{
+  setDownloadError('');
+  try{
+   if(loading||!value||!meta||meta.taskId!==taskId||meta.revision!==revision||meta.stamp!==stamp)throw Error('stale');
+   if(!validCaseRouteComparison(value,taskId,revision))throw Error('invalid');
+   const evidence=caseRouteComparisonEvidence(value,taskId,revision,meta.readAt);
+   const filename=caseRouteComparisonEvidenceFilename(revision,meta.readAt);
+   const url=URL.createObjectURL(new Blob([JSON.stringify(evidence,null,2)],{type:'application/json'})),link=document.createElement('a');
+   try{link.href=url;link.download=filename;link.rel='noopener';document.body.appendChild(link);link.click()}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+  }catch{setDownloadError('同输入对比证据生成或下载失败，未保存文件；未改动账本，请重新读取后再试。')}
  };
  const groups=value?[...value.groups].sort((a,b)=>b.revision-a.revision||a.input_sha256.localeCompare(b.input_sha256)):[];
  return <details className="case-route-comparison">
@@ -106,6 +118,9 @@ export default function CaseRouteComparisonPanel({taskId,revision,stamp}:{taskId
   {error&&<p className="error" role="alert">{error}</p>}
   {value&&<div className="case-route-comparison-snapshot">
    <p className="hint">任务修订 v{value.task_revision} · 未知、在途、失败与预留分别保留。</p>
+   <button type="button" className="secondary" disabled={loading||!meta||meta.taskId!==taskId||meta.revision!==revision||meta.stamp!==stamp} onClick={download}>下载本次已读脱敏证据（JSON）</button>
+   <p className="hint">仅保存本次页面已读快照的脱敏字段：任务ID、修订、输入摘要、分组计数与费用字符串及页面读取时间（本机浏览器 UTC ISO，非后台结算时间）；不含建议正文、原始输入输出、供应商或模型标识；不代表业务质量、节省费用或供应商账单。</p>
+   {downloadError&&<p className="error" role="alert">{downloadError}</p>}
    {value.excluded_history_present&&<p className="hint">账本起始点前存在旧调用，未纳入本次对照。</p>}
    {value.unmatched_legacy_runs>0&&<p className="hint">历史缺摘要：{value.unmatched_legacy_runs}条样例建议操作缺少输入摘要，未分组或计入。</p>}
    {value.excluded_case_entries>0&&<p className="hint">遗漏／孤立账本记录：{value.excluded_case_entries}条无匹配样例建议操作，未计入任何一侧。</p>}

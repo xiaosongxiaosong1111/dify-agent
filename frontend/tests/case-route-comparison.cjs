@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const ts=require('../node_modules/typescript');
 require.extensions['.ts']=(module,filename)=>module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,filename);
-const {validCaseRouteComparison}=require('../src/caseRouteComparison.ts');
+const {validCaseRouteComparison,caseRouteComparisonEvidence,caseRouteComparisonEvidenceFilename}=require('../src/caseRouteComparison.ts');
 let passed=0;
 function check(fn){fn();passed++}
 const D1='a'.repeat(64),D2='b'.repeat(64);
@@ -244,5 +244,158 @@ check(()=>{
  for(const status of ['other',null,1])assert.equal(ok(withCandidate({...notCompared('missing_record'),status})),false);
  assert.equal(ok(withCandidate(null)),false);
  assert.equal(ok(comparison({groups:[group({candidate_comparison:undefined})]})),true);
+});
+
+const READ_AT='2026-12-29T01:02:03.456Z';
+const evidenceOf=(value,id='task-1',rev=2,at=READ_AT)=>caseRouteComparisonEvidence(value,id,rev,at);
+const deepClone=value=>JSON.parse(JSON.stringify(value));
+
+check(()=>{
+ const base=comparison({groups:[group({
+  candidate_comparison:compared({same_input_same_rule:0,same_input_rule_changed:1,light_route:'light_upgrade'}),
+  light:side({extra_calls:1,upgrade:upgrade({triggered_operations:1,succeeded_after_upgrade:1,transfer_metrics:metric({calls:1,returned:1,known_cost_count:1,estimated_usd:'0.000000000000000001'}),upgrade_extra_calls:1})},{calls:2,returned:2,known_cost_count:2,estimated_usd:'0.000000000000000002'})
+ })]});
+ const value=deepClone(base);
+ value.secret_top='TOP_SECRET';
+ value.groups[0].secret_group='GROUP_SECRET';
+ value.groups[0].main.secret_side='SIDE_SECRET';
+ value.groups[0].main.metrics.secret_metric='METRIC_SECRET';
+ value.groups[0].main.metrics.tokens.secret_tokens='TOKENS_SECRET';
+ value.groups[0].main.metrics.tokens.input.secret_token='TOKEN_SECRET';
+ value.groups[0].light.upgrade.secret_upgrade='UPGRADE_SECRET';
+ value.groups[0].light.upgrade.transfer_metrics.secret_transfer='TRANSFER_SECRET';
+ assert.equal(ok(value),true);
+ const copy=deepClone(value),out=evidenceOf(value);
+ assert.deepEqual(value,copy);
+ const text=JSON.stringify(out);
+ for(const marker of ['TOP_SECRET','GROUP_SECRET','SIDE_SECRET','METRIC_SECRET','TOKENS_SECRET','TOKEN_SECRET','UPGRADE_SECRET','TRANSFER_SECRET'])assert.equal(text.includes(marker),false,marker);
+ assert.deepEqual(Object.keys(out).sort(),['business_quality_verified','candidate_compared_groups','candidate_missing_groups','candidate_not_compared_groups','candidate_present_groups','claims_note','desensitization_scope','excluded_case_entries','excluded_history_present','export_kind','export_schema_version','groups','groups_note','ledger_changed','legacy_missing_note','network_requested','page_read_at_note','page_read_at_utc','paired_groups','savings_verified','source_schema_version','source_verification','task_id','task_revision','total_groups','transfer_subtotal_note','unmatched_legacy_runs','unpaired_groups']);
+ assert.equal(out.total_groups,1);
+ assert.equal(out.paired_groups,1);
+ assert.equal(out.unpaired_groups,0);
+ assert.equal(out.candidate_present_groups,1);
+ assert.equal(out.candidate_compared_groups,1);
+ assert.equal(out.candidate_not_compared_groups,0);
+ assert.equal(out.candidate_missing_groups,0);
+ assert.deepEqual(Object.keys(out.groups[0].main.metrics.tokens.input).sort(),['known','missing']);
+ assert.equal(typeof out.groups[0].light.metrics.estimated_usd,'string');
+ assert.equal(typeof out.groups[0].main.operations,'number');
+ assert.equal(out.task_id,'task-1');
+ assert.equal(out.task_revision,2);
+ assert.equal(out.page_read_at_utc,READ_AT);
+ assert.ok(out.page_read_at_note.includes('UTC')&&out.page_read_at_note.includes('非后台结算时间'));
+ assert.ok(out.desensitization_scope.includes('任务ID')&&out.desensitization_scope.includes('摘要')&&out.desensitization_scope.includes('不含建议正文')&&out.desensitization_scope.includes('供应商'));
+ assert.ok(out.claims_note.includes('不代表业务质量')&&out.claims_note.includes('节省费用')&&out.claims_note.includes('供应商账单'));
+ assert.ok(out.transfer_subtotal_note.includes('不是额外费用'));
+ const c=out.groups[0].candidate_comparison;
+ assert.equal(c.same_input_rule_changed,1);
+ assert.ok(c.status_note.includes('规则有变'));
+ assert.equal(c.main_route,'main');
+ assert.equal(c.light_route,'light_upgrade');
+ assert.equal(out.groups[0].light.upgrade.transfer_metrics.calls,1);
+ assert.ok(out.groups[0].light.upgrade_note.includes('不是额外费用'));
+ const withCandidateExtra=deepClone(base);
+ withCandidateExtra.groups[0].candidate_comparison.secret='CAND_SECRET';
+ assert.equal(ok(withCandidateExtra),false);
+ assert.throws(()=>evidenceOf(withCandidateExtra));
+});
+
+check(()=>{
+ const legacy=evidenceOf(comparison({groups:[group()]}));
+ assert.equal(legacy.groups[0].candidate_comparison,null);
+ assert.equal(legacy.groups[0].candidate_comparison_missing,true);
+ assert.ok(legacy.groups[0].candidate_comparison_missing_note.includes('旧版'));
+ assert.equal(legacy.groups[0].main.upgrade,null);
+ assert.equal(legacy.groups[0].main.upgrade_missing,true);
+ assert.ok(legacy.groups[0].main.upgrade_missing_note.length>0);
+ assert.equal(legacy.groups[0].light.upgrade_missing,true);
+ assert.equal(legacy.total_groups,1);
+ assert.equal(legacy.paired_groups,1);
+ assert.equal(legacy.unpaired_groups,0);
+ assert.equal(legacy.candidate_present_groups,0);
+ assert.equal(legacy.candidate_compared_groups,0);
+ assert.equal(legacy.candidate_not_compared_groups,0);
+ assert.equal(legacy.candidate_missing_groups,1);
+ assert.equal(legacy.groups_note,null);
+ assert.ok(legacy.groups[0].paired_note.includes('配对仅表示'));
+
+ const notComparedOut=evidenceOf(withCandidate(notCompared('missing_record')));
+ const nc=notComparedOut.groups[0].candidate_comparison;
+ assert.equal(nc.status,'not_compared');
+ assert.equal(nc.reason,'missing_record');
+ assert.ok(nc.not_compared_reason_label.includes('缺少'));
+ assert.ok(nc.status_note.includes('未对比'));
+ assert.equal(nc.main_samples,null);
+ assert.equal(notComparedOut.total_groups,1);
+ assert.equal(notComparedOut.paired_groups,1);
+ assert.equal(notComparedOut.candidate_present_groups,1);
+ assert.equal(notComparedOut.candidate_compared_groups,0);
+ assert.equal(notComparedOut.candidate_not_compared_groups,1);
+ assert.equal(notComparedOut.candidate_missing_groups,0);
+
+ const empty=evidenceOf(comparison({groups:[],unmatched_legacy_runs:4,excluded_case_entries:2,excluded_history_present:true}));
+ assert.equal(empty.total_groups,0);
+ assert.equal(empty.paired_groups,0);
+ assert.equal(empty.unpaired_groups,0);
+ assert.equal(empty.candidate_present_groups,0);
+ assert.equal(empty.candidate_compared_groups,0);
+ assert.equal(empty.candidate_not_compared_groups,0);
+ assert.equal(empty.candidate_missing_groups,0);
+ assert.ok(empty.groups_note.includes('未形成对比'));
+ assert.equal(empty.groups.length,0);
+ assert.equal(empty.unmatched_legacy_runs,4);
+ assert.equal(empty.excluded_history_present,true);
+
+ const unpaired=evidenceOf(comparison({groups:[group({paired:false,light:zeroSide()})]}));
+ assert.ok(unpaired.groups[0].paired_note.includes('不作通过比较'));
+ assert.equal(unpaired.total_groups,1);
+ assert.equal(unpaired.paired_groups,0);
+ assert.equal(unpaired.unpaired_groups,1);
+ assert.equal(unpaired.candidate_present_groups,0);
+ assert.equal(unpaired.candidate_compared_groups,0);
+ assert.equal(unpaired.candidate_not_compared_groups,0);
+ assert.equal(unpaired.candidate_missing_groups,1);
+
+ const D3='c'.repeat(64);
+ const partial=evidenceOf(comparison({groups:[
+  group({candidate_comparison:compared()}),
+  group({input_sha256:D2,paired:false,light:zeroSide(),candidate_comparison:notCompared('not_paired')}),
+  group({input_sha256:D3}),
+ ]}));
+ assert.equal(partial.total_groups,3);
+ assert.equal(partial.paired_groups,2);
+ assert.equal(partial.unpaired_groups,1);
+ assert.equal(partial.candidate_present_groups,2);
+ assert.equal(partial.candidate_compared_groups,1);
+ assert.equal(partial.candidate_not_compared_groups,1);
+ assert.equal(partial.candidate_missing_groups,1);
+ assert.equal(partial.groups[0].candidate_comparison.status,'compared');
+ assert.equal(partial.groups[1].candidate_comparison.status,'not_compared');
+ assert.equal(partial.groups[1].candidate_comparison.reason,'not_paired');
+ assert.equal(partial.groups[1].candidate_comparison_missing,false);
+ assert.equal(partial.groups[2].candidate_comparison,null);
+ assert.equal(partial.groups[2].candidate_comparison_missing,true);
+ assert.ok(partial.groups[2].candidate_comparison_missing_note.includes('旧版'));
+});
+
+check(()=>{
+ const value=comparison();
+ assert.throws(()=>evidenceOf(value,'task-2',2));
+ assert.throws(()=>evidenceOf(value,'task-1',1));
+ assert.throws(()=>evidenceOf(value,'task-1',2,'2026-12-29 01:02:03'));
+ assert.throws(()=>evidenceOf(value,'task-1',2,'2026-12-29T01:02:03Z'));
+ assert.throws(()=>caseRouteComparisonEvidenceFilename(0,READ_AT));
+ assert.throws(()=>caseRouteComparisonEvidenceFilename(2,'bad'));
+ const name=caseRouteComparisonEvidenceFilename(2,READ_AT);
+ assert.equal(name,'sierra-case-route-comparison-r2-20261229t010203z.json');
+ assert.equal(/^[a-z0-9.-]+$/.test(name),true);
+ const badCount=comparison({groups:[group({main:side({}, {returned:2})})]});
+ assert.equal(ok(badCount),false);
+ assert.throws(()=>evidenceOf(badCount));
+ const badSample=comparison({groups:[group({candidate_comparison:compared({only_main:1})})]});
+ assert.equal(ok(badSample),false);
+ assert.throws(()=>evidenceOf(badSample));
+ const badIdentity=comparison();badIdentity.task_id='other';
+ assert.throws(()=>evidenceOf(badIdentity));
 });
 console.log(JSON.stringify({passed,failed:0}));
