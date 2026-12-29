@@ -131,6 +131,7 @@ def register(h):
                 latest['console_checked_at'] = h.now(); latest['console_auth_mode'] = 'email_password'
                 latest.setdefault('capabilities', {})['console'] = 'verified'
                 latest.pop('console_login_blocked', None); latest.pop('console_failure_id', None)
+                latest.pop('console_renewal_receipt', None)
                 row.update(state='succeeded', completed_at=h.now())
                 h.store.put_many_with_secrets([('environment', item_id, latest), (KIND, row['id'], row)], item_id,
                                              {k: tokens[k] for k in ('console_token', 'csrf_token')})

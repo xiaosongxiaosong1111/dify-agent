@@ -121,7 +121,7 @@ class DifyClient:
             expires = expiry(key)
             if not key or (expires is not None and expires <= time.time()):
                 if not _console_refreshed and current and self._can_refresh() and available(self.store,current):
-                    await refresh(self,key)
+                    await refresh(self,key,'token_expired' if key else 'token_missing')
                     _console_refreshed=True
                     # Never reuse a token/CSRF half from before the await.
                     key, csrf, current = self._credentials(credential, secret_owner)
@@ -151,7 +151,7 @@ class DifyClient:
                     from .console_reauth import available,refresh
                     current=self._current_environment()
                     if not _console_refreshed and current and self._can_refresh() and available(self.store,current):
-                        await refresh(self,key)
+                        await refresh(self,key,'http_401_get' if method.upper()=='GET' else 'http_401_non_get')
                         if method.upper()=='GET':
                             return await self.request(method,path,credential=credential,_console_refreshed=True,**kwargs)
                         raise DifyError('Dify 管理请求返回 HTTP 401，已更新管理凭据；原写入未自动重发，请先核对操作状态。',http_status=401)

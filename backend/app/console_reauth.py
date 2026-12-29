@@ -3,7 +3,39 @@ import asyncio,weakref,hashlib
 from datetime import datetime,timezone
 
 EMAIL='console_login_email';PASSWORD='console_login_password';BINDING='console_login_binding'
+RECEIPT='console_renewal_receipt'
+REASONS=('token_expired','token_missing','http_401_get','http_401_non_get')
+BOUNDARIES={
+    'token_expired':'renewed_before_dispatch',
+    'token_missing':'renewed_before_dispatch',
+    'http_401_get':'get_reread_once_after_renewal',
+    'http_401_non_get':'write_not_resent',
+}
 _locks=weakref.WeakKeyDictionary()
+
+
+def renewal_public(env):
+    """Allowlisted view of the last completed automatic renewal; never echoes stored extras."""
+    if not isinstance(env,dict) or env.get('console_login_blocked'):
+        return None
+    row=env.get(RECEIPT)
+    if not isinstance(row,dict) or set(row)!={'mode','reason','completed_at','same_workspace','credentials_updated'}:
+        return None
+    if (row.get('mode')!='automatic' or row.get('same_workspace') is not True
+            or row.get('credentials_updated') is not True):
+        return None
+    reason=row.get('reason')
+    if not isinstance(reason,str) or reason not in REASONS:return None
+    raw=row.get('completed_at');checked=env.get('console_checked_at')
+    if not isinstance(raw,str) or not isinstance(checked,str) or raw!=checked or len(raw)>64:
+        return None
+    try:
+        at=datetime.fromisoformat(raw)
+        if at.tzinfo is None or at.utcoffset() is None:return None
+    except (ValueError,TypeError):return None
+    return {'reason':reason,'completed_at':at.isoformat(),'automatic':True,
+            'same_workspace_credentials_updated':True,'boundary':BOUNDARIES[reason],
+            'original_write_replayed':False,'execution_result_claimed':False}
 
 
 def available(store,env):
@@ -16,8 +48,9 @@ def available(store,env):
             and store.has_secret(env['id'],EMAIL) and store.has_secret(env['id'],PASSWORD))
 
 
-async def refresh(client,rejected_token):
+async def refresh(client,rejected_token,reason='token_expired'):
     from .dify import DifyError
+    if reason not in REASONS:reason='token_expired'
     store=client.store;env=client.env
     mismatch='管理连接或凭据已变化，当前请求已停止，请核对当前连接状态；未替换凭据、未暂停自动登录或重发原操作。'
     loop=asyncio.get_running_loop();locks=_locks.setdefault(loop,{})
@@ -63,6 +96,9 @@ async def refresh(client,rejected_token):
             current=store.get('environment',env['id'])
             current.pop('console_failure_id',None)
             current['console_auth_mode']='email_password'
-            current['console_checked_at']=datetime.now(timezone.utc).isoformat()
+            checked=datetime.now(timezone.utc).isoformat()
+            current['console_checked_at']=checked
+            current[RECEIPT]={'mode':'automatic','reason':reason,'completed_at':checked,
+                              'same_workspace':True,'credentials_updated':True}
             current.setdefault('capabilities',{})['console']='verified'
             store.put_with_secrets('environment',env['id'],current,tokens)

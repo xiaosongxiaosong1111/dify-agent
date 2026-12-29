@@ -174,7 +174,7 @@ def provider_public(provider):
 
 
 def env_public(env):
-    out = {k: v for k, v in env.items() if k not in {*SECRET_FIELDS,"console_login_email","console_login_password","console_login_binding","console_failure_id"}}
+    out = {k: v for k, v in env.items() if k not in {*SECRET_FIELDS,"console_login_email","console_login_password","console_login_binding","console_failure_id","console_renewal_receipt"}}
     from .console_reauth import available
     out["has_saved_login"] = bool(env.get("console_login_binding") and store.has_secret(env["id"],"console_login_password"))
     out["automatic_login_enabled"] = available(store,env)
@@ -185,6 +185,10 @@ def env_public(env):
     out['console_connection']['automatic_login_enabled'] = out['automatic_login_enabled']
     from .console_failures import public as console_failure_public
     out['console_connection']['failure'] = console_failure_public(store, env)
+    from .console_reauth import renewal_public
+    renewal = renewal_public(env)
+    if renewal is not None:
+        out['console_connection']['renewal'] = renewal
     return out
 
 
@@ -2272,6 +2276,7 @@ def save_environment(payload, existing=None):
         raise HTTPException(422, str(exc)) from exc
     if existing:
         out["capabilities"] = {"console": "untested", "datasets": "untested", "runtime": "untested"}
+        out.pop('console_renewal_receipt', None)
     changed_host = existing and out["base_url"] != existing["base_url"]
     secrets = {key: payload.get(key, "") for key in SECRET_FIELDS[1:] if payload.get(key) or changed_host}
     out["connection_revision"] = str(uuid.uuid4())
@@ -2380,6 +2385,7 @@ async def login_environment(item_id: str, request: Request):
             current['console_auth_mode']='email_password'
             current.pop('console_login_blocked',None)
             current.pop('console_failure_id',None)
+            current.pop('console_renewal_receipt',None)
             if remember_login:
                 current['console_workspace_id']=workspace
                 current['console_login_binding']={**{k:current[k] for k in ('base_url','version')},'workspace_id':workspace}
@@ -2403,6 +2409,7 @@ def forget_environment_login(item_id:str):
         current.pop('console_login_binding',None)
         current.pop('console_login_blocked',None)
         current.pop('console_failure_id',None)
+        current.pop('console_renewal_receipt',None)
         store.put_with_secrets('environment',item_id,current,{'console_login_email':'','console_login_password':''})
         return {'environment':env_public(current),'message':'已删除本机保存的登录资料，当前令牌和独立应用/知识库Key保持。'}
 
