@@ -61,6 +61,101 @@ def sources(task):
     return result
 
 
+def _valid_source_ref(ref):
+    return isinstance(ref,dict) and set(ref)=={'kind','id','quote'} and all(isinstance(ref[k],str) for k in ('kind','id','quote'))
+
+
+def _rows_sources_by_id(rows):
+    if not isinstance(rows,list):return None
+    indexed={}
+    for row in rows:
+        if not isinstance(row,dict) or not isinstance(row.get('id'),str):return None
+        refs=row.get('sources')
+        if not isinstance(refs,list) or any(not _valid_source_ref(ref) for ref in refs):return None
+        indexed[row['id']]=refs
+    return indexed
+
+
+def compare_conflict_sources(previous_rows,current_rows):
+    previous=_rows_sources_by_id(previous_rows)
+    current=_rows_sources_by_id(current_rows)
+    if previous is None or current is None:return None
+    result=[]
+    for cid,new_refs in current.items():
+        if cid not in previous:continue
+        old_refs=previous[cid]
+        old_keys={(ref['kind'],ref['id'],ref['quote']) for ref in old_refs}
+        new_keys={(ref['kind'],ref['id'],ref['quote']) for ref in new_refs}
+        if old_keys==new_keys:continue
+        removed=[];added=[];seen=set()
+        for ref in old_refs:
+            key=(ref['kind'],ref['id'],ref['quote'])
+            if key not in new_keys and key not in seen:seen.add(key);removed.append({'kind':ref['kind'],'id':ref['id'],'quote':ref['quote']})
+        seen=set()
+        for ref in new_refs:
+            key=(ref['kind'],ref['id'],ref['quote'])
+            if key not in old_keys and key not in seen:seen.add(key);added.append({'kind':ref['kind'],'id':ref['id'],'quote':ref['quote']})
+        old_groups={};new_groups={}
+        for ref in old_refs:
+            quotes=old_groups.setdefault((ref['kind'],ref['id']),[])
+            if ref['quote'] not in quotes:quotes.append(ref['quote'])
+        for ref in new_refs:
+            quotes=new_groups.setdefault((ref['kind'],ref['id']),[])
+            if ref['quote'] not in quotes:quotes.append(ref['quote'])
+        quote_changes=[]
+        for (kind,sid),old_quotes in old_groups.items():
+            new_quotes=new_groups.get((kind,sid))
+            if new_quotes is not None and set(old_quotes)!=set(new_quotes):
+                quote_changes.append({'kind':kind,'id':sid,'previous_quotes':old_quotes,'current_quotes':new_quotes})
+        result.append({'conflict_id':cid,'removed':removed,'added':added,'quote_changes':quote_changes,'no_common_source':not (set(old_groups)&set(new_groups))})
+    return result
+
+
+def source_changes(task):
+    record=task.get('conflict_review')
+    if not isinstance(record,dict):return None
+    ref=record.get('source_changes_ref')
+    if ref is None:return None
+    def unavailable(reason):
+        return {'schema_version':1,'kind':'conflict_source_changes','available':False,'reason':reason,'carried_by':None,'previous_check':None,'current_check':None,'rows':[]}
+    expected={'schema_version','kind','previous_version_id','previous_revision','previous_check_revision','previous_check_source','current_check_revision','current_check_source','carried_by'}
+    if not isinstance(ref,dict) or set(ref)!=expected:return unavailable('来源变动记录格式无法识别，未显示；不推断旧来源或旧引文。')
+    if type(ref['schema_version']) is not int or ref['schema_version']!=1 or ref['kind']!='conflict_source_changes':return unavailable('来源变动记录版本或类型无法识别，未显示；不推断旧来源或旧引文。')
+    if not isinstance(ref['previous_version_id'],str) or not ref['previous_version_id']:return unavailable('来源变动记录缺少保存时的历史版本引用，未显示；不推断旧来源或旧引文。')
+    for key in ('previous_revision','previous_check_revision','current_check_revision'):
+        if type(ref[key]) is not int:return unavailable('来源变动记录的修订号无法识别，未显示；不推断旧来源或旧引文。')
+    for key in ('previous_check_source','current_check_source'):
+        if not isinstance(ref[key],str) or not ref[key]:return unavailable('来源变动记录的检查来源无法识别，未显示；不推断旧来源或旧引文。')
+    carried=ref['carried_by']
+    if carried not in (None,'user_decision','explicit_source_dismissal'):return unavailable('来源变动记录的沿用方式无法识别，未显示；不推断旧来源或旧引文。')
+    if carried is None:
+        if record.get('origin_revision')!=ref['current_check_revision'] or record.get('source')!=ref['current_check_source']:
+            return unavailable('来源变动记录与当前检查修订或来源不符，未显示；不推断旧来源或旧引文。')
+    elif record.get('source')!=carried:
+        return unavailable('来源变动记录的沿用来源与当前记录不符，未显示；不推断旧来源或旧引文。')
+    versions=task.get('versions')
+    if not isinstance(versions,list):return unavailable('当前任务未提供历史版本记录，无法核对保存时的来源，未显示；不推断旧来源或旧引文。')
+    matches=[version for version in versions if isinstance(version,dict) and version.get('id')==ref['previous_version_id']]
+    if len(matches)!=1:return unavailable('历史版本记录缺失或ID重复，无法唯一核对保存时的来源，未显示；不推断旧来源或旧引文。')
+    version=matches[0]
+    if version.get('revision')!=ref['previous_revision']:return unavailable('历史版本修订与保存时记录不符，未显示；不推断旧来源或旧引文。')
+    snapshot=version.get('conflict_review')
+    if not isinstance(snapshot,dict) or snapshot.get('origin_revision')!=ref['previous_check_revision'] or snapshot.get('source')!=ref['previous_check_source']:
+        return unavailable('历史版本中的冲突检查记录与保存时记录不符，未显示；不推断旧来源或旧引文。')
+    snapshot_review=snapshot.get('review')
+    previous_rows=snapshot_review.get('conflicts') if isinstance(snapshot_review,dict) else None
+    current_review=record.get('review')
+    current_rows=current_review.get('conflicts') if isinstance(current_review,dict) else None
+    rows=compare_conflict_sources(previous_rows,current_rows)
+    if rows is None:return unavailable('保存前后的冲突来源结构无法识别，未显示；不推断旧来源或旧引文。')
+    return {
+        'schema_version':1,'kind':'conflict_source_changes','available':True,'reason':None,'carried_by':carried,
+        'previous_check':{'revision':ref['previous_check_revision'],'source':ref['previous_check_source']},
+        'current_check':{'revision':ref['current_check_revision'],'source':ref['current_check_source']},
+        'rows':rows,
+    }
+
+
 def dismissal_candidates(task):
     record=task.get('conflict_review')
     review=(record or {}).get('review')
@@ -239,7 +334,7 @@ def summary(task):
     blockers.extend(errors)
     confirmed=bool(enabled and record and not blockers and record.get('confirmation',{}).get('token')==token)
     if enabled and not confirmed and not blockers:blockers.append('尚未明确确认当前已列分歧的处理结果。')
-    return {'enabled':enabled,'record':record,'stale':stale,'confirmed':confirmed,'revision':task['revision'],'review_token':token,'blockers':blockers,'decisions':task.get('conflict_decisions',[]),'dismissal_candidates':dismissal_candidates(task),'dismissals':task.get('conflict_dismissals',[]),'verification':'source_quote_and_user_decision_only'}
+    return {'enabled':enabled,'record':record,'stale':stale,'confirmed':confirmed,'revision':task['revision'],'review_token':token,'blockers':blockers,'decisions':task.get('conflict_decisions',[]),'dismissal_candidates':dismissal_candidates(task),'dismissals':task.get('conflict_dismissals',[]),'source_changes':source_changes(task),'verification':'source_quote_and_user_decision_only'}
 
 
 def require_ready(task):
@@ -254,9 +349,22 @@ class ConflictManager:
         h=self.h
         checked=validate_model_review(task,review,model_sources) if origin=='model' else validate_review(task,review)
         if not checked['valid']:raise HTTPException(422,'冲突检查失败：'+'；'.join(checked['errors']))
+        previous_record=copy.deepcopy(task.get('conflict_review')) if isinstance(task.get('conflict_review'),dict) else None
         h.invalidate(task,'冲突清单保存前记录')
+        snapshot_version=task['versions'][-1] if isinstance(task.get('versions'),list) and task['versions'] else None
         task['conflict_enabled']=True
         record={'review':copy.deepcopy(review),'source':origin,'origin_revision':task['revision'],'context_digest':digest(context(task)),'created_at':h.now(),'confirmation':{}}
+        if isinstance(previous_record,dict) and isinstance(snapshot_version,dict) and snapshot_version.get('conflict_review')==previous_record:
+            previous_review=previous_record.get('review')
+            previous_rows=previous_review.get('conflicts') if isinstance(previous_review,dict) else None
+            changes=compare_conflict_sources(previous_rows,review.get('conflicts'))
+            if changes and isinstance(snapshot_version.get('id'),str) and type(snapshot_version.get('revision')) is int and type(previous_record.get('origin_revision')) is int and isinstance(previous_record.get('source'),str):
+                record['source_changes_ref']={
+                    'schema_version':1,'kind':'conflict_source_changes',
+                    'previous_version_id':snapshot_version['id'],'previous_revision':snapshot_version['revision'],
+                    'previous_check_revision':previous_record['origin_revision'],'previous_check_source':previous_record['source'],
+                    'current_check_revision':task['revision'],'current_check_source':origin,'carried_by':None,
+                }
         if origin=='model':
             saved_scope=copy.deepcopy(scope) if isinstance(scope,dict) else material_scope(task.get('materials',[]),model_sources)
             saved_scope['check_revision']=task['revision']
@@ -306,6 +414,8 @@ class ConflictManager:
                 record={'review':{'schema_version':1,'conflicts':copy.deepcopy(remaining),'notes':'已将明确选择写回需求；剩余分歧须重新核对，未声明已全面消除冲突。'},'source':'user_decision','origin_revision':task['revision'],'context_digest':state['record']['context_digest'] if remaining else digest(context(task)),'created_at':h.now(),'confirmation':{}}
                 if isinstance(state['record'].get('material_scope'),dict):
                     carried=copy.deepcopy(state['record']['material_scope']);carried['carried_by']='user_decision';record['material_scope']=carried
+                if remaining and isinstance(state['record'].get('source_changes_ref'),dict):
+                    carried=copy.deepcopy(state['record']['source_changes_ref']);carried['carried_by']='user_decision';record['source_changes_ref']=carried
                 task['conflict_review']=record
                 return h.save_task(task)
 
@@ -332,6 +442,8 @@ class ConflictManager:
                 record={'review':{'schema_version':1,'conflicts':copy.deepcopy(remaining),'notes':'来源资料已被移除，用户明确撤销了这一行失效冲突；未判定相关事实为假，也不代表所有来源一致。其余未决分歧仍需重新核对。'},'source':'explicit_source_dismissal','origin_revision':task['revision'],'context_digest':state['record']['context_digest'] if remaining else digest(context(task)),'created_at':h.now(),'confirmation':{}}
                 if isinstance(state['record'].get('material_scope'),dict):
                     carried=copy.deepcopy(state['record']['material_scope']);carried['carried_by']='explicit_source_dismissal';record['material_scope']=carried
+                if remaining and isinstance(state['record'].get('source_changes_ref'),dict):
+                    carried=copy.deepcopy(state['record']['source_changes_ref']);carried['carried_by']='explicit_source_dismissal';record['source_changes_ref']=carried
                 task['conflict_review']=record
                 return h.save_task(task)
 

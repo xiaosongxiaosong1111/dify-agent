@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const ts=require('../node_modules/typescript');
 require.extensions['.ts']=(module,filename)=>module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,filename);
 const {
- describeSourceEvidence,describeMaterialScope,loadResponseUsable,postResultUsable,stateMatchesTask,
+ describeSourceEvidence,describeMaterialScope,describeSourceChanges,describeCheckSource,loadResponseUsable,postResultUsable,stateMatchesTask,
 }=require('../src/conflictEvidence.ts');
 
 let passed=0;
@@ -185,6 +185,50 @@ check(()=>{
  assert.equal(postResultUsable(current,{id:'task-1',revision:'4'}),false);
  assert.equal(postResultUsable(current,{id:'task-1'}),false);
  assert.equal(postResultUsable(current,null),false);
+});
+
+check(()=>{
+ const raw=deepFreeze({schema_version:1,kind:'conflict_source_changes',available:true,reason:null,carried_by:null,previous_check:{revision:6,source:'manual'},current_check:{revision:7,source:'model'},rows:[
+  {conflict_id:'C1',removed:[{kind:'material',id:'m-old',quote:'退款期限为 7 天。'}],added:[{kind:'requirement',id:'rules',quote:'退款期限为 7 天；其他规则保留。'},{kind:'requirement',id:'knowledge',quote:'资料说退款期限为 30 天。'}],quote_changes:[],no_common_source:true},
+ ]});
+ const view=describeSourceChanges(raw,{stale:true});
+ assert.equal(view.visible,true);
+ assert(view.title.includes('最近一次保存前后对比'));
+ assert(view.summary.includes('上次检查结果 v6（人工检查）')&&view.summary.includes('本次检查结果 v7（模型建议）'));
+ assert(view.notes.some(line=>line.includes('仅列出上一轮相同冲突ID'))&&view.notes.some(line=>line.includes('旧引文只作历史对照')));
+ assert(view.notes.some(line=>line.includes('当前检查已过期')));
+ assert.equal(view.rows.length,1);
+ assert.equal(view.rows[0].conflictId,'C1');
+ assert.equal(view.rows[0].noCommonSource,true);
+ assert.equal(view.rows[0].removed[0].id,'m-old');
+ assert.equal(view.rows[0].added.length,2);
+ const carried=describeSourceChanges({...raw,carried_by:'user_decision'});
+ assert(carried.title.includes('随用户裁定保留'));
+ assert(carried.notes.some(line=>line.includes('不是裁定后重新生成来源')));
+ const dismissed=describeSourceChanges({...raw,carried_by:'explicit_source_dismissal'});
+ assert(dismissed.title.includes('随明确撤销沿用'));
+ assert(describeCheckSource('manual')==='人工检查'&&describeCheckSource('other')==='来源无法识别');
+ assert.equal(describeSourceChanges(null).visible,false);
+ assert.equal(describeSourceChanges({...raw,rows:[]}).visible,false);
+ const orderedOnly=describeSourceChanges({...raw,rows:[{conflict_id:'C1',removed:[],added:[],quote_changes:[],no_common_source:false}]});
+ assert.equal(orderedOnly.visible,false);
+ for(const bad of [
+  {...raw,available:false,reason:'历史版本记录缺失或ID重复'},
+  {...raw,carried_by:'unknown'},
+  {...raw,rows:[{conflict_id:'C1',removed:[{kind:'material'}],added:[],quote_changes:[],no_common_source:false}]},
+  {...raw,rows:[{conflict_id:'C1',removed:[],added:[],quote_changes:[{kind:'material',id:'m',previous_quotes:[1],current_quotes:[]}],no_common_source:false}]},
+  {...raw,previous_check:null},
+ ]){
+  const badView=describeSourceChanges(bad);
+  assert.equal(badView.visible,true);
+  assert.equal(badView.rows.length,0);
+  assert(badView.summary.includes('无法')||badView.summary.includes('不符')||badView.summary.includes('缺失'));
+  assert(badView.notes.some(line=>line.includes('不推断')));
+ }
+ const previous=describeSourceEvidence({kind:'material',id:'m-old',quote:'旧引文'},{materials:[{id:'m-old',name:'当前名称.md',sha256:'abcdef1234567890',status:'parsed'}],versions:[],previousCheck:true});
+ assert.equal(previous.title,'上次检查材料来源（仅历史记录）');
+ assert(previous.limitations.some(line=>line.includes('不按当前材料重新标注')));
+ assert(!JSON.stringify(previous).includes('当前名称.md')&&!JSON.stringify(previous).includes('abcdef123456'));
 });
 
 console.log(JSON.stringify({passed,failed:0}));

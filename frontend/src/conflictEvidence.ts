@@ -13,6 +13,97 @@ export const requirementFieldLabel=(field:string)=>hasField(field)?FIELD_LABELS[
 export type SourceEvidence={title:string;meta:string[];limitations:string[]};
 export type MaterialScopeRowView={id:string;title:string;meta:string[]};
 export type MaterialScopeView={title:string;summary:string;notes:string[];rows:MaterialScopeRowView[]};
+export type QuoteChangeView={kind:string;id:string;previousQuotes:string[];currentQuotes:string[]};
+export type SourceChangeRowView={conflictId:string;removed:ConflictSource[];added:ConflictSource[];quoteChanges:QuoteChangeView[];noCommonSource:boolean};
+export type SourceChangesView={visible:boolean;title:string;summary:string;notes:string[];rows:SourceChangeRowView[]};
+
+export function describeCheckSource(source:unknown):string{
+ if(source==='model')return '模型建议';
+ if(source==='manual')return '人工检查';
+ if(source==='user_decision')return '用户裁定';
+ if(source==='explicit_source_dismissal')return '明确撤销失效来源';
+ return '来源无法识别';
+}
+
+const isSourceRef=(value:unknown):value is ConflictSource=>{
+ if(!value||typeof value!=='object'||Array.isArray(value))return false;
+ const row=value as Record<string,unknown>;
+ return typeof row.kind==='string'&&typeof row.id==='string'&&typeof row.quote==='string';
+};
+const sourceRefList=(value:unknown):ConflictSource[]|null=>{
+ if(!Array.isArray(value))return null;
+ const rows:ConflictSource[]=[];
+ for(const item of value){
+  if(!isSourceRef(item))return null;
+  rows.push({kind:item.kind,id:item.id,quote:item.quote});
+ }
+ return rows;
+};
+const quoteChangeList=(value:unknown):QuoteChangeView[]|null=>{
+ if(!Array.isArray(value))return null;
+ const rows:QuoteChangeView[]=[];
+ for(const item of value){
+  if(!item||typeof item!=='object'||Array.isArray(item))return null;
+  const row=item as Record<string,unknown>;
+  if(typeof row.kind!=='string'||typeof row.id!=='string'||!Array.isArray(row.previous_quotes)||!Array.isArray(row.current_quotes))return null;
+  if(!row.previous_quotes.every(line=>typeof line==='string')||!row.current_quotes.every(line=>typeof line==='string'))return null;
+  rows.push({kind:row.kind,id:row.id,previousQuotes:[...row.previous_quotes] as string[],currentQuotes:[...row.current_quotes] as string[]});
+ }
+ return rows;
+};
+const checkPoint=(value:unknown):{revision:number;source:string}|null=>{
+ if(!value||typeof value!=='object'||Array.isArray(value))return null;
+ const row=value as Record<string,unknown>;
+ if(typeof row.revision!=='number'||!Number.isInteger(row.revision)||row.revision<1)return null;
+ if(typeof row.source!=='string'||!row.source)return null;
+ return {revision:row.revision,source:row.source};
+};
+
+export function describeSourceChanges(raw:unknown,options:{stale?:boolean}={}):SourceChangesView{
+ const hidden:SourceChangesView={visible:false,title:'来源变动记录',summary:'',notes:[],rows:[]};
+ if(raw===undefined||raw===null)return hidden;
+ const unavailable=(detail:string):SourceChangesView=>({
+  visible:true,
+  title:'来源变动记录（无法核对）',
+  summary:detail,
+  notes:['读取异常时不推断上次来源、旧引文或当前证据；请只读重载核对。'],
+  rows:[],
+ });
+ if(typeof raw!=='object'||Array.isArray(raw))return unavailable('来源变动记录格式无法识别，未显示。');
+ const record=raw as Record<string,unknown>;
+ if(record.schema_version!==1||record.kind!=='conflict_source_changes')return unavailable('来源变动记录版本或类型无法识别，未显示。');
+ if(record.available===false){
+  const reason=typeof record.reason==='string'&&record.reason.trim()?record.reason.trim():'未能核对保存时绑定的历史版本或记录。';
+  return {visible:true,title:'来源变动记录（无法核对）',summary:reason,notes:['不推断上次来源、旧引文或当前证据；请核对历史版本后重新检查。'],rows:[]};
+ }
+ if(record.available!==true)return unavailable('来源变动记录状态无法识别，未显示。');
+ const carried=record.carried_by;
+ if(carried!==null&&carried!=='user_decision'&&carried!=='explicit_source_dismissal')return unavailable('来源变动记录的沿用方式无法识别，未显示。');
+ const previous=checkPoint(record.previous_check),current=checkPoint(record.current_check);
+ if(!previous||!current)return unavailable('来源变动记录的上次或本次检查结果修订／来源无法识别，未显示。');
+ if(!Array.isArray(record.rows))return unavailable('来源变动记录明细格式无法识别，未显示。');
+ const rows:SourceChangeRowView[]=[];
+ for(const item of record.rows){
+  if(!item||typeof item!=='object'||Array.isArray(item))return unavailable('来源变动记录明细格式无法识别，未显示。');
+  const row=item as Record<string,unknown>;
+  if(typeof row.conflict_id!=='string'||typeof row.no_common_source!=='boolean')return unavailable('来源变动记录明细格式无法识别，未显示。');
+  const removed=sourceRefList(row.removed),added=sourceRefList(row.added),quoteChanges=quoteChangeList(row.quote_changes);
+  if(!removed||!added||!quoteChanges)return unavailable('来源变动记录明细格式无法识别，未显示。');
+  if(removed.length===0&&added.length===0&&quoteChanges.length===0)continue;
+  rows.push({conflictId:row.conflict_id,removed,added,quoteChanges,noCommonSource:row.no_common_source});
+ }
+ if(rows.length===0)return hidden;
+ const title=carried==='user_decision'?'来源变动（上次检查对比，随用户裁定保留）':carried==='explicit_source_dismissal'?'来源变动（上次检查对比，随明确撤销沿用）':'来源变动（最近一次保存前后对比）';
+ const summary=`上次检查结果 v${previous.revision}（${describeCheckSource(previous.source)}） → 本次检查结果 v${current.revision}（${describeCheckSource(current.source)}）。`;
+ const notes=[
+  '仅列出上一轮相同冲突ID的来源变化：旧来源移除／新来源增加或引文变动；未变来源与仅调序不产生新差异。',
+  '旧引文只作历史对照，不是当前证据；不按当前文件名、摘要或内容补写旧证据。',
+ ];
+ if(carried==='user_decision')notes.push('此变动记录由用户裁定沿用上次检查对比，不是裁定后重新生成来源；剩余有变动的条目仍保留该历史对照。');
+ if(carried==='explicit_source_dismissal')notes.push('此变动记录由明确撤销失效来源沿用上次检查对比，不是撤销后重新生成来源；剩余有变动的条目仍保留该历史对照。');
+ if(options.stale)notes.push('当前检查已过期：以下来源变动和旧引文仅为历史记录，不代表当前需求或材料，也不作为当前证据。');
+ return {visible:true,title,summary,notes,rows};
+}
 
 export function stateMatchesTask(value:{task_id?:unknown;revision?:unknown}|null|undefined, expected:ConflictContext):boolean{
  if(!value||typeof value!=='object')return false;
@@ -109,29 +200,29 @@ function describeRequirement(id:string):SourceEvidence{
  };
 }
 
-function historicalEvidence(source:ConflictSource,versions:EvidenceVersion[]|undefined):SourceEvidence{
+function historicalEvidence(source:ConflictSource,versions:EvidenceVersion[]|undefined,previousCheck=false):SourceEvidence{
  if(source.kind==='version')return describeVersion(source.id,versions);
  if(source.kind==='material'){
   return {
-   title:'历史裁定材料来源（仅历史记录）',
+   title:previousCheck?'上次检查材料来源（仅历史记录）':'历史裁定材料来源（仅历史记录）',
    meta:[`ID：${source.id||'（缺失）'}`],
-   limitations:['历史裁定未保存当时的材料名称、摘要和参考方式；不按当前材料重新标注，也不把现有同名材料当作历史原文。'],
+   limitations:[previousCheck?'上次检查记录仅保留当时来源类型、ID与引文；不按当前材料重新标注名称、摘要或参考方式，也不把现有同名材料当作当时原文。':'历史裁定未保存当时的材料名称、摘要和参考方式；不按当前材料重新标注，也不把现有同名材料当作历史原文。'],
   };
  }
  if(source.kind==='requirement'){
   const known=hasField(source.id),fieldName=known?FIELD_LABELS[source.id]:source.id;
-  const limitations=['历史裁定仅保留当时记录，不代表当前需求原文，也未按当前需求重新核对。'];
+  const limitations=[previousCheck?'上次检查记录仅保留当时来源，不代表当前需求原文，也未按当前需求重新核对。':'历史裁定仅保留当时记录，不代表当前需求原文，也未按当前需求重新核对。'];
   if(!known)limitations.push('字段不在八类需求字段中，无法确认其含义。');
   return {
-   title:`历史需求来源 · ${fieldName}${known?`（${source.id}）`:`（未识别字段名 ${source.id}）`}`,
+   title:`${previousCheck?'上次检查需求来源':'历史需求来源'} · ${fieldName}${known?`（${source.id}）`:`（未识别字段名 ${source.id}）`}`,
    meta:[`字段：${source.id}`],
    limitations,
   };
  }
  return {
-  title:`历史裁定来源 · ${source.kind||'未知'}`,
+  title:`${previousCheck?'上次检查来源':'历史裁定来源'} · ${source.kind||'未知'}`,
   meta:[`ID：${source.id||'（缺失）'}`],
-  limitations:['历史记录仅保留类型、ID与引文，未按当前任务重新归属。'],
+  limitations:[previousCheck?'上次检查记录仅保留类型、ID与引文，未按当前任务重新归属。':'历史记录仅保留类型、ID与引文，未按当前任务重新归属。'],
  };
 }
 
@@ -185,8 +276,8 @@ export function describeMaterialScope(record:{source?:unknown;material_scope?:un
  return {title:`材料检查范围（模型输入 v${inputRevision??'未记录'}，结果保存 v${checkRevision??'未记录'}）`,summary,notes,rows};
 }
 
-export function describeSourceEvidence(source:ConflictSource,options:{materials?:EvidenceMaterial[];versions?:EvidenceVersion[];historical?:boolean;stale?:boolean}={}):SourceEvidence{
- if(options.historical)return historicalEvidence(source,options.versions);
+export function describeSourceEvidence(source:ConflictSource,options:{materials?:EvidenceMaterial[];versions?:EvidenceVersion[];historical?:boolean;previousCheck?:boolean;stale?:boolean}={}):SourceEvidence{
+ if(options.historical||options.previousCheck)return historicalEvidence(source,options.versions,!!options.previousCheck);
  if(options.stale&&source.kind==='material'){
   return {
    title:'旧材料来源（检查已过期）',
