@@ -328,3 +328,100 @@ def test_explicit_current_app_with_malformed_history_is_rejected(client, monkeyp
     assert calls == []
     assert main.get_task(task['id']) == before
     assert main.store.list('dsl_reference') == references
+
+
+@pytest.mark.parametrize('field,value', [('outcome_unknown', True), ('app_type', 'advanced-chat'), ('environment_binding', 'unrelated')])
+def test_explicit_current_app_unverifiable_receipt_rejected_before_export(client, monkeypatch, field, value):
+    task, root = prepared(client)
+    live = main.get_task(task['id'])
+    live['runs'][-1][field] = value
+    main.save_task(live)
+    before = copy.deepcopy(main.get_task(task['id']))
+    references = copy.deepcopy(main.store.list('dsl_reference'))
+    calls = []
+    async def exported(self, appid):
+        calls.append(appid)
+        return yaml.safe_dump(changed(root), allow_unicode=True)
+    monkeypatch.setattr(DifyClient, 'export_dsl', exported)
+    response = client.post(f"/api/tasks/{task['id']}/dsl-reference", json={'revision': task['revision']})
+    assert response.status_code == 422, response.text
+    assert calls == []
+    assert main.get_task(task['id']) == before
+    assert main.store.list('dsl_reference') == references
+
+
+@pytest.mark.parametrize('mutation', ['baseline', 'unknown', 'baseline_kind', 'replaced', 'pending'])
+def test_explicit_current_app_receipt_change_during_export_is_rejected(client, monkeypatch, mutation):
+    task, root = prepared(client)
+    current = changed(root)
+    references = copy.deepcopy(main.store.list('dsl_reference'))
+    calls = []
+    snapshots = []
+    async def exported(self, appid):
+        calls.append(appid)
+        live = main.get_task(task['id'])
+        receipt = live['runs'][-1]
+        if mutation == 'baseline':
+            receipt['dsl_baseline'] = copy.deepcopy(current)
+        elif mutation == 'unknown':
+            receipt['outcome_unknown'] = True
+        elif mutation == 'baseline_kind':
+            receipt['baseline_kind'] = 'generation_proposal'
+        elif mutation == 'replaced':
+            receipt['id'] = 'replaced-receipt'
+        else:
+            env = main.store.get('environment', live['environment_id'])
+            live['runs'].append({'id': 'new-pending', 'kind': 'import', 'status': 'pending', 'revision': live['revision'], 'environment_id': env['id'], 'environment_binding': binding(env), 'app_type': live['app_type']})
+        main.save_task(live)
+        snapshots.append(copy.deepcopy(main.get_task(task['id'])))
+        return yaml.safe_dump(current, allow_unicode=True)
+    monkeypatch.setattr(DifyClient, 'export_dsl', exported)
+    response = client.post(f"/api/tasks/{task['id']}/dsl-reference", json={'revision': task['revision']})
+    assert response.status_code == 409, response.text
+    assert calls == [APP]
+    assert len(snapshots) == 1
+    assert main.get_task(task['id']) == snapshots[0]
+    assert main.store.list('dsl_reference') == references
+
+
+def test_explicit_current_app_known_zero_dispatch_failure_keeps_receipt(client, monkeypatch):
+    task, root = prepared(client)
+    live = main.get_task(task['id'])
+    env = main.store.get('environment', live['environment_id'])
+    live['runs'].append({'id': 'failed-zero', 'kind': 'import', 'status': 'failed', 'outcome_unknown': False, 'revision': live['revision'], 'environment_id': env['id'], 'environment_binding': binding(env), 'app_type': live['app_type'], 'result': None})
+    main.save_task(live)
+    seen = []
+    async def exported(self, appid):
+        seen.append(appid)
+        return yaml.safe_dump(changed(root), allow_unicode=True)
+    monkeypatch.setattr(DifyClient, 'export_dsl', exported)
+    response = client.post(f"/api/tasks/{task['id']}/dsl-reference", json={'revision': task['revision']})
+    assert response.status_code == 200, response.text
+    assert seen == [APP]
+    reference = main.store.get('dsl_reference', response.json()['task']['dsl_reference']['id'])
+    assert reference['source_app_id'] == APP and digest(reference['base']) == digest(root)
+
+
+def test_legacy_reference_fallback_receipt_change_during_export_is_rejected(client, monkeypatch):
+    task, calls = legacy_capture(client, monkeypatch)
+    assert len(calls) == 1 and calls == [APP]
+    task = post_edit(client, task)
+    first_calls = len(calls)
+    references = copy.deepcopy(main.store.list('dsl_reference'))
+    snapshots = []
+    async def exported(self, appid):
+        calls.append(appid)
+        live = main.get_task(task['id'])
+        baseline = live['runs'][-1]['dsl_baseline']
+        live['runs'][-1]['dsl_baseline'] = changed(baseline)
+        main.save_task(live)
+        snapshots.append(copy.deepcopy(main.get_task(task['id'])))
+        return yaml.safe_dump(changed(baseline), allow_unicode=True)
+    monkeypatch.setattr(DifyClient, 'export_dsl', exported)
+    response = client.post(f"/api/tasks/{task['id']}/dsl-reference", json={'revision': task['revision']})
+    assert response.status_code == 409, response.text
+    assert len(calls) == 2 and calls == [APP, APP]
+    assert len(calls) == first_calls + 1
+    assert len(snapshots) == 1
+    assert main.get_task(task['id']) == snapshots[0]
+    assert main.store.list('dsl_reference') == references

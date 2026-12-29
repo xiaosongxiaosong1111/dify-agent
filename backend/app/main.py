@@ -1291,10 +1291,17 @@ def _receipt_in_scope(task,run,bind):
             and run.get('environment_binding')==bind)
 
 
-def _check_newer_receipts(task,runs,bind,start):
+def _legacy_receipt_in_scope(task,run,bind):
+    return (run.get('environment_id')==task.get('environment_id')
+            and run.get('app_type') in (None,task['app_type'])
+            and run.get('environment_binding') in (None,bind))
+
+
+def _check_newer_receipts(task,runs,bind,start,legacy_ok=False):
+    scope=_legacy_receipt_in_scope if legacy_ok else _receipt_in_scope
     for index,run in runs:
         if index<=start:continue
-        if not _receipt_in_scope(task,run,bind):
+        if not scope(task,run,bind):
             raise ValueError('较新的导入记录来源环境、版本或应用类型不一致；不能自动沿用旧来源，请先核对或上传实际文件。')
         if run.get('outcome_unknown') is True:
             raise ValueError('最新导入结果标记为未知或未结算；不能自动沿用旧来源，请先核对或上传实际文件。')
@@ -1320,22 +1327,39 @@ def latest_import_source(task,env):
     reference_app=(task.get('dsl_reference') or {}).get('source_app_id')
     if not isinstance(reference_app,str) or not reference_app:return None,None
     reference_for(task)
-    matched=-1
+    matched=-1;matched_run=None
     for index,run in runs:
         if run.get('environment_id')!=task.get('environment_id') or run.get('status')!='success':continue
         if run.get('outcome_unknown') is True:continue
         if run.get('app_type') not in (None,task['app_type']):continue
         if run.get('environment_binding') not in (None,bind):continue
         if _import_receipt_app_id(run)!=reference_app:continue
-        matched=index
-    _check_newer_receipts(task,runs,bind,matched)
-    return reference_app,None
+        matched=index;matched_run=run
+    _check_newer_receipts(task,runs,bind,matched,legacy_ok=True)
+    return reference_app,matched_run
+
+
+def current_import_source(task,env,app_id):
+    """Explicit current app must resolve to its own traceable same-scope import receipt."""
+    from .run_diagnostics import binding
+    bind=binding(env)
+    runs=[(index,run) for index,run in enumerate(task.get('runs',[])) if isinstance(run,dict) and run.get('kind')=='import']
+    trusted=None;trusted_index=-1
+    for index,run in runs:
+        if not _legacy_receipt_in_scope(task,run,bind):continue
+        if run.get('status')!='success' or run.get('outcome_unknown') is True:continue
+        if _import_receipt_app_id(run)!=app_id:continue
+        trusted=run;trusted_index=index
+    if trusted is None:
+        raise ValueError('当前应用缺少可核对的同一任务、环境、应用类型导入成功回执和对应基线；不能自动沿用旧来源，请先核对或上传实际文件。')
+    _check_newer_receipts(task,runs,bind,trusted_index,legacy_ok=True)
+    return app_id,trusted
 
 
 def _source_identity(run,app_id):
     if run is None:return ('app',app_id)
     from .dsl_roundtrip import digest
-    return ('receipt',run.get('id'),run.get('status'),run.get('environment_binding'),app_id,digest(run.get('dsl_baseline')))
+    return ('receipt',run.get('id'),run.get('revision'),run.get('status'),run.get('outcome_unknown'),run.get('environment_id'),run.get('app_type'),run.get('environment_binding'),app_id,run.get('baseline_kind'),digest(run.get('dsl_baseline')))
 
 
 @app.post('/api/tasks/{item_id}/dsl-reference')
@@ -1346,9 +1370,13 @@ async def capture_dsl_reference(item_id:str,payload:DslReferenceRequest):
         prior=(task.get('dsl_reference') or {}).get('id')
         origin_fingerprint=dsl_source_fingerprint(task)
         selected_run=None;source_identity=None
-        if payload.content is None and not task.get('dify_app_id'):
-            try:app_id,selected_run=latest_import_source(task,environment(task)) if task.get('environment_id') else ((task.get('dsl_reference') or {}).get('source_app_id'),None)
-            except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+        if payload.content is None:
+            if task.get('dify_app_id'):
+                try:app_id,selected_run=current_import_source(task,environment(task),task['dify_app_id'])
+                except ValueError as exc:raise HTTPException(422,str(exc)) from exc
+            else:
+                try:app_id,selected_run=latest_import_source(task,environment(task)) if task.get('environment_id') else ((task.get('dsl_reference') or {}).get('source_app_id'),None)
+                except ValueError as exc:raise HTTPException(422,str(exc)) from exc
         else:app_id=task.get('dify_app_id') or (task.get('dsl_reference') or {}).get('source_app_id')
         try:base,note=baseline_for(task,app_id if payload.content is None else app_id,selected_run)
         except (ValueError,OSError) as exc:raise HTTPException(422,str(exc)) from exc
@@ -1377,7 +1405,9 @@ async def capture_dsl_reference(item_id:str,payload:DslReferenceRequest):
         if dsl_source_fingerprint(latest)!=origin_fingerprint:raise HTTPException(409,'读取期间来源环境地址或版本已变化，请重新读取；本次未保存引用。')
         if payload.content is None:
             try:
-                if latest.get('dify_app_id'):latest_app,latest_run=latest['dify_app_id'],None
+                if latest.get('dify_app_id'):
+                    if not latest.get('environment_id'):raise ValueError('missing environment')
+                    latest_app,latest_run=current_import_source(latest,environment(latest),latest['dify_app_id'])
                 elif latest.get('environment_id'):latest_app,latest_run=latest_import_source(latest,environment(latest))
                 else:latest_app,latest_run=(latest.get('dsl_reference') or {}).get('source_app_id'),None
             except ValueError as exc:raise HTTPException(409,'读取期间导入来源或基线已变化，请重新读取；本次未保存引用。') from None
