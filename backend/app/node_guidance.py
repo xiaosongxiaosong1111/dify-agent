@@ -57,6 +57,7 @@ RULES = {
         'unmatched_policy固定behavior=first_class、class_id为首项真实id。'+CLASSIFIER_FALLBACK_NOTE,
         '分类先判断本轮业务意图：必要字段缺失交下游参数提取／追问／守卫，不能把缺字段自动当范围外；明确区分业务词语与权限／接入需求，不因一句提及订单就等同要求连接真实系统。',
         '技术失败不等于FAQ或普通意图，不把提取等技术失败当作分类结果；按需检索须由正常业务意图分支显式到达，不能只经技术失败路径进入，只有业务确有授权的回退才允许。',
+        '业务确需区分处理时，每个类别应显式走向各自处理路径（或先分别处理，再按需汇合）；确有类别共用直接目标时须明确下游如何用 class_id／class_name／class_label 区别，不猜默认连线；交付前按 edges 从入口和终点两向检查全部节点（含聚合节点），不能遗漏，也不能靠删除必须功能过校验。',
     ],
     'assigner': [
         '此条只提供Chatflow根层会话赋值；先明确conversation_variables的类型/初值/per_conversation及retain_current，不自动声明用户未确认的状态。',

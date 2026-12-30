@@ -575,6 +575,34 @@ def validate_plan(task: dict, plan: dict, *, _scope_types=None, _scope_file_item
         if len(outgoing) != len(branches):
             errors.append(f"{by_id[node_id]['type']} {node_id} 存在重复或未声明的分支出口")
 
+    from .question_classifier import validate as validate_classifier
+    for node_id, branches in branch_ids.items():
+        if by_id[node_id]['type'] != 'question-classifier' or not branches:
+            continue
+        raw_outgoing = [edge for edge in edges if isinstance(edge, dict) and edge.get('source') == node_id]
+        resolved = successors.get(node_id, [])
+        if len(raw_outgoing) != len(branches) or len(resolved) != len(raw_outgoing):
+            continue
+        if any(
+            any(edge[key] != 'target' for key in ('target_handle', 'targetHandle') if key in edge)
+            for edge in raw_outgoing
+        ):
+            continue
+        outgoing = [handle for _, handle in resolved]
+        if set(outgoing) != branches or any(outgoing.count(handle) != 1 for handle in branches):
+            continue
+        config = by_id[node_id]['config']
+        if validate_classifier(config):
+            continue
+        target_by_handle = {handle: target for target, handle in resolved}
+        groups: dict[str, list[str]] = {}
+        for row in config['classes']:
+            groups.setdefault(target_by_handle[row['id']], []).append(row['id'])
+        shared = [(target, ids) for target, ids in groups.items() if len(ids) > 1]
+        if shared:
+            detail = '，'.join(f"类别 {'、'.join(ids)} 直接共用目标 {target}" for target, ids in shared)
+            warnings.append(f"分类 {node_id} 的{detail}，直接连线未分开业务路径，请确认是否有意共用；若非有意，请让需区分的路径先分别处理；若确为共用，下游须使用 class_id／class_name／class_label 区分类别。")
+
     for terminal in terminals:
         if successors.get(terminal):
             errors.append(f"终点 {terminal} 不能再有 outgoing edge")

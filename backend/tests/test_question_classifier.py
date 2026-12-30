@@ -48,3 +48,79 @@ def test_classifier_inherited_model_missing_is_explicit_pending_dependency(clien
  task=approved(client);graph=plan();task['configuration']['dify_model_provider']='';task['configuration']['dify_model']=''
  result=validate_plan(task,graph);assert result['valid'] and needs_task_model(graph)
  assert any('尚未配置真实' in warning for warning in result['warnings'])
+
+def test_classifier_split_then_merge_has_no_shared_target_warning(client):
+ task=approved(client);graph=plan();result=validate_plan(task,graph)
+ assert result['valid'],result
+ assert not any('直接共用目标' in warning for warning in result['warnings'])
+
+@pytest.mark.parametrize('mode',['workflow','advanced-chat'])
+def test_classifier_partial_shared_target_warns_once_and_still_compiles(client,mode):
+ task=approved(client,app_type=mode);graph=plan(mode);cfg=graph['nodes'][1]['config']
+ cfg['classes'].append({'id':'support','name':'明确咨询使用支持或其他售后处理的问题','label':'支持'})
+ graph['edges'].append({'source':'route','source_handle':'support','target':'other_reply'})
+ result=validate_plan(task,graph);assert result['valid'],result
+ warnings=[warning for warning in result['warnings'] if '直接共用目标' in warning]
+ assert len(warnings)==1
+ warning=warnings[0]
+ assert warning.startswith('分类 route 的类别 other、support 直接共用目标 other_reply，')
+ assert 'sales' not in warning
+ assert '直接连线未分开' in warning and '请确认是否有意共用' in warning
+ assert '先分别处理' in warning and '使用 class_id／class_name／class_label 区分类别' in warning
+ task['workflow_plan']=graph;content,checked=compile_workflow_plan(task);assert checked['valid'],checked
+ edges=[edge for edge in yaml.safe_load(content)['workflow']['graph']['edges'] if edge['source']=='route']
+ assert {edge['sourceHandle'] for edge in edges}=={'other','sales','support'}
+ assert {'other','support'} <= {edge['sourceHandle'] for edge in edges if edge['target']=='other_reply'}
+
+def test_classifier_all_classes_shared_camelcase_warns_and_compiles(client):
+ task=approved(client);graph=plan()
+ graph['nodes']=[node for node in graph['nodes'] if node['id']!='sales_reply']
+ graph['edges']=[edge for edge in graph['edges'] if edge.get('source')!='sales_reply' and edge.get('target')!='sales_reply']
+ for edge in graph['edges']:
+  if edge['source']=='route':
+   edge['sourceHandle']=edge.pop('source_handle');edge['target']='other_reply'
+ graph['edges'].append({'source':'route','sourceHandle':'sales','target':'other_reply'})
+ result=validate_plan(task,graph);assert result['valid'],result
+ warnings=[warning for warning in result['warnings'] if '直接共用目标' in warning]
+ assert len(warnings)==1 and warnings[0].startswith('分类 route 的类别 other、sales 直接共用目标 other_reply，')
+ task['workflow_plan']=graph;content,checked=compile_workflow_plan(task);assert checked['valid'],checked
+ edges=[edge for edge in yaml.safe_load(content)['workflow']['graph']['edges'] if edge['source']=='route']
+ assert {edge['sourceHandle'] for edge in edges}=={'other','sales'}
+ assert {edge['target'] for edge in edges}=={'other_reply'}
+
+@pytest.mark.parametrize('mutation',['unknown_handle','missing_target','missing_branch','duplicate_handle','missing_handle','bad_target_handle'])
+def test_shared_target_warning_not_amplified_on_malformed_edges(client,mutation):
+ task=approved(client);graph=plan()
+ graph['nodes']=[node for node in graph['nodes'] if node['id']!='sales_reply']
+ for edge in graph['edges']:
+  if edge['source']=='route' and edge['source_handle']=='sales':edge['target']='other_reply'
+ graph['edges']=[edge for edge in graph['edges'] if edge.get('source')!='sales_reply' and edge.get('target')!='sales_reply']
+ sales_edge=next(edge for edge in graph['edges'] if edge.get('source_handle')=='sales')
+ if mutation=='unknown_handle':sales_edge['source_handle']='false'
+ elif mutation=='missing_target':sales_edge.pop('target')
+ elif mutation=='missing_branch':graph['edges'].remove(sales_edge)
+ elif mutation=='duplicate_handle':sales_edge['source_handle']='other'
+ elif mutation=='missing_handle':sales_edge.pop('source_handle')
+ else:sales_edge['target_handle']='wrong'
+ result=validate_plan(task,graph);assert not result['valid'] and result['errors']
+ assert not any('直接共用目标' in warning for warning in result['warnings'])
+
+def test_unrelated_missing_exit_does_not_swallow_shared_target_warning(client):
+ task=approved(client);graph=plan()
+ graph['nodes']=[node for node in graph['nodes'] if node['id']!='sales_reply']
+ for edge in graph['edges']:
+  if edge['source']=='route' and edge['source_handle']=='sales':edge['target']='other_reply'
+ graph['edges']=[edge for edge in graph['edges'] if edge.get('source')!='sales_reply' and edge.get('target')!='sales_reply']
+ graph['nodes'] += [
+  {'id':'check','type':'if-else','config':{'cases':[{'case_id':'ok','logical_operator':'and','conditions':[{'variable_selector':['other_reply','output'],'varType':'string','comparison_operator':'contains','value':'x'}]}]}},
+  {'id':'extra','type':'template-transform','config':{'template':'后续处理。','variables':[]}},
+ ]
+ graph['edges'] += [
+  {'source':'other_reply','target':'check'},
+  {'source':'check','source_handle':'ok','target':'extra'},
+  {'source':'extra','target':'end'},
+ ]
+ result=validate_plan(task,graph)
+ assert not result['valid']
+ assert any('if-else check' in error and "'false'" in error for error in result['errors'])
+ assert any(warning.startswith('分类 route 的类别 other、sales 直接共用目标 other_reply，') for warning in result['warnings'])

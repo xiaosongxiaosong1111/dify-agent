@@ -147,3 +147,18 @@ def test_example_selection_and_digest_are_stable_without_mutating_rules():
     assert lookup('workflow',['code','knowledge-retrieval'])==original
     workflow=original['items'][0];chat=lookup('advanced-chat',['code'])['items'][0]
     assert workflow['id']!=chat['id'] and workflow['content_sha256']!=chat['content_sha256']
+
+
+@pytest.mark.parametrize('mode',['workflow','advanced-chat'])
+def test_delivered_classifier_guidance_covers_explicit_shared_target_handling(client,mode):
+    response=client.get('/api/node-guidance',params={'app_type':mode,'node_types':'question-classifier'})
+    assert response.status_code==200,response.text
+    row=response.json()['items'][0]
+    assert row['node_type']=='question-classifier'
+    rule=next(rule for rule in row['rules'] if '共用直接目标' in rule)
+    assert 'class_id' in rule and 'class_name' in rule and 'class_label' in rule
+    assert '不猜默认连线' in rule and '先分别处理' in rule
+    assert '两向检查' in rule and '聚合节点' in rule and '不能遗漏' in rule
+    from app.node_guidance import for_task
+    delivered=for_task({'app_type':mode,'requirements':{},'workflow_plan':{'nodes':[{'type':'question-classifier'}]}})
+    assert rule in delivered['items'][0]['rules']
