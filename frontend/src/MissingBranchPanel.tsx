@@ -1,6 +1,7 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {analyzeMissingBranches,panelIdentifier,planMissingEdge,type ExtractionRouteWarning,type TemplateSharingWarning,type MissingBranchCandidate,type MissingBranchDraft,type MissingBranchTarget,type MissingEdgeResult} from './missingBranch';
 import ClassifierRedirectPanel from './ClassifierRedirectPanel';
+import RetrievalSplitPanel from './RetrievalSplitPanel';
 type Props={taskId:string;revision:number;appType:string;text:string;disabled:boolean;onAdopt:(draft:MissingBranchDraft)=>boolean};
 type Choice={stamp:string;key:string;target:string};
 const keyOf=(candidate:{source:string;handle:string})=>JSON.stringify([candidate.source,candidate.handle]);
@@ -107,5 +108,5 @@ function MissingBranchPanelInner({taskId,revision,appType,text,disabled,onAdopt}
  </section>;
 }
 export default function MissingBranchPanel(props:Props){
- return <><MissingBranchPanelInner {...props}/><ClassifierRedirectPanel {...props}/></>;
+ return <><MissingBranchPanelInner {...props}/><ClassifierRedirectPanel {...props}/><RetrievalSplitPanel {...props}/></>;
 }
