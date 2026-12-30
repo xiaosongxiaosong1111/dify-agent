@@ -55,7 +55,9 @@ async def refresh(client,rejected_token,reason='token_expired'):
     mismatch='管理连接或凭据已变化，当前请求已停止，请核对当前连接状态；未替换凭据、未暂停自动登录或重发原操作。'
     loop=asyncio.get_running_loop();locks=_locks.setdefault(loop,{})
     lock=locks.setdefault((str(store.path.resolve()),env['id']),asyncio.Lock())
+    client.check_dispatch('reauth.before_lock')
     async with lock:
+        client.check_dispatch('reauth.lock_acquired')
         with store.lock:
             current=store.get('environment',env['id'])
             if not current or any(current.get(k)!=env.get(k) for k in ('base_url','version','connection_revision')):
@@ -78,9 +80,12 @@ async def refresh(client,rejected_token,reason='token_expired'):
                     and store.secret(env['id'],'console_token')==token
                     and store.secret(env['id'],'csrf_token')==csrf)
         try:
+            client.check_dispatch('reauth.before_login')
             tokens=await client.login(email,password)
+            client.check_dispatch('reauth.after_login')
             if await client.login_workspace(tokens)!=stamp[BINDING]['workspace_id']:
                 raise DifyError('新登录的工作空间与保存授权不同，未替换凭据或派发原操作。', code='workspace_mismatch')
+            client.check_dispatch('reauth.before_commit')
         except DifyError as exc:
             from .console_failures import record, error_message, code
             with store.lock:

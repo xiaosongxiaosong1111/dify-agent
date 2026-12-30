@@ -3,7 +3,7 @@ from __future__ import annotations
 import copy,hashlib,json,re,uuid
 from fastapi import HTTPException
 from pydantic import BaseModel,ConfigDict,StrictBool,StrictInt,Field
-from .dify import DifyClient,DifyError
+from .dify import DifyClient,DifyError,DispatchPaused
 
 
 class DiagnoseRequest(BaseModel):
@@ -210,6 +210,9 @@ class DiagnosticsManager:
                 if not run or run.get('kind')!='run':raise HTTPException(404,'本任务没有该试跑记录；导入诊断尚未适配。')
                 if run.get('status')=='pending':raise HTTPException(409,'该运行尚未结束，先保留检查点，不启动诊断。')
                 run=copy.deepcopy(run);stamp=source_hash(run)
+                admitted_generation=task.get('pause_generation',0)
+                admitted_paused=task.get('status')=='paused'
+                request_started_at=h.now()
                 if payload.turn_index is not None:explicit_turn(run,payload.turn_index)
                 env=h.store.get('environment',run.get('environment_id')) if run.get('environment_id') else None
                 secrets=[h.store.secret(env['id'],key) for key in h.SECRET_FIELDS if key!='api_key'] if env else []
@@ -226,6 +229,36 @@ class DiagnosticsManager:
             selected,_=selected_result(run,payload.turn_index);data=selected.get('data')
             report['saved_result_status']=safe_text(data.get('status'),secrets,100) if isinstance(data,dict) else None
             report['source_graph']=graph_initial(local_graph)
+            base_report=copy.deepcopy(report)
+            pause_state={'observed_at':None,'stage':None}
+            current_stage={'value':'prepare'}
+            def new_pause(current):
+                return (current.get('pause_generation',0)!=admitted_generation
+                        or (current.get('status')=='paused' and not admitted_paused))
+            def record_pause(stage):
+                if pause_state['observed_at'] is None:
+                    pause_state.update(observed_at=h.now(),stage=stage)
+            def check_pause(stage):
+                if pause_state['observed_at'] is not None:
+                    raise DispatchPaused(pause_state['stage'])
+                with h.store.lock:
+                    current=h.store.get('task',item_id)
+                    blocked=current is None or new_pause(current)
+                if blocked:
+                    record_pause(stage)
+                    raise DispatchPaused(pause_state['stage'])
+            def dispatch_guard(phase):
+                check_pause(f"{current_stage['value']}:{phase}")
+            paused_message='任务在诊断采集期间被新暂停或暂停代际改变；已发出的请求无法取消，后续管理请求未启动。仅保留原本地分析与来源核对，不采用未完成的远端内容、读取成功标志或当前图证据。'
+            def paused_report():
+                value=copy.deepcopy(base_report)
+                value.update(trace_state='paused',trace_error=paused_message,
+                    pause_reason='task_paused_during_diagnosis',
+                    pause_stage=pause_state['stage'] or current_stage['value'],
+                    diagnostic_request_started_at=request_started_at,
+                    paused_observed_at=pause_state['observed_at'])
+                value['notes'].append('采集期间任务被新暂停或暂停代际改变；在途请求不会被取消，未启动的后续请求不再派发。本诊断不采用远端回执、读取成功标志或当前发布图证据，原运行与本地分析保持。')
+                return value
             if payload.read_remote:
                 reason=None;message_source=None
                 if run.get('app_type') not in {'workflow','advanced-chat'}:reason='该记录缺少可核对的类型快照，或属于原生 Agent；目前仅可本地诊断。'
@@ -253,29 +286,56 @@ class DiagnosticsManager:
                 else:
                     try:
                         client=DifyClient(env,h.store);rid=report['remote_run_id']
+                        client.set_dispatch_guard(dispatch_guard)
                         if message_source is not None:
+                            current_stage['value']='message_resolve'
+                            check_pause('message_resolve:before_request')
                             from .chatflow_diagnostic_source import resolve
                             resolution=await resolve(client,app,message_source)
+                            check_pause('message_resolve:after_response')
                             rid=resolution['workflow_run_id'];report.update(remote_run_id=rid,remote_id_resolution=resolution)
                             report['notes'].append('本次先按所选保存消息ID与会话ID核对消息记录，再定位原生运行；仅保留身份映射，不保存消息正文，不重跑。')
+                        current_stage['value']='run_detail'
+                        check_pause('run_detail:before_request')
                         detail=await client.request('GET',f'/console/api/apps/{app}/workflow-runs/{rid}',credential='console_token')
+                        check_pause('run_detail:after_response')
                         if not isinstance(detail,dict) or detail.get('id')!=rid:raise DifyError('Dify 返回的运行标识不匹配，本次不读取节点。')
+                        current_stage['value']='node_executions'
+                        check_pause('node_executions:before_request')
                         trace=await client.request('GET',f'/console/api/apps/{app}/workflow-runs/{rid}/node-executions',credential='console_token')
+                        check_pause('node_executions:after_response')
                         parsed=parse_trace(detail,trace,rid,secrets);report.update({k:v for k,v in parsed.items() if k!='findings'},trace_state='read')
                         report['notes'].append('节点耗时／用量／报价仅按明确字段展示；缺失为未知，0不证明免费。父容器可能包含子节点用量、并行耗时可能重叠，不相加为应用总费用或执行总时间。')
                         if parsed['findings']:report['findings']=parsed['findings']
                         if not parsed['nodes']:report['notes'].append('该次返回的节点列表为空；不能据此证明没有失败或流程已完成。')
                         if fingerprint(detail.get('graph')):
+                            current_stage['value']='published_workflow'
                             try:
+                                check_pause('published_workflow:before_request')
                                 published=await client.request('GET',f'/console/api/apps/{app}/workflows/publish',credential='console_token')
+                                check_pause('published_workflow:after_response')
                                 report['source_graph']=graph_compare(local_graph,detail['graph'],published)
                             except DifyError as exc:
+                                check_pause('published_workflow:error_return')
                                 source=graph_compare(local_graph,detail['graph'],None);source.update(state='published_read_failed',message=safe_text(str(exc),secrets));report['source_graph']=source
                         else:report['source_graph']=graph_compare(local_graph,detail.get('graph'),None)
-                    except DifyError as exc:report.update(trace_state='read_failed',trace_error=safe_text(str(exc),secrets))
-            report['findings']=findings_for_display(report)
+                    except DispatchPaused:
+                        report=paused_report();detail=trace=None
+                    except DifyError as exc:
+                        try:
+                            check_pause(f"{current_stage['value']}:error_return")
+                        except DispatchPaused:
+                            report=paused_report();detail=trace=None
+                        else:
+                            report.update(trace_state='read_failed',trace_error=safe_text(str(exc),secrets))
+            if payload.read_remote and pause_state['observed_at'] is not None and report.get('trace_state')!='paused':
+                report=paused_report();detail=trace=None
             snapshot_matches=bool(env and run.get('app_id') and run.get('app_id')==task.get('dify_app_id') and run.get('revision')==task['revision'] and run.get('environment_id')==task.get('environment_id') and run.get('environment_binding')==binding(env))
-            report.update(id=str(uuid.uuid4()),run_id=run_id,source_revision=run.get('revision'),captured_at_revision=payload.revision,environment_id=run.get('environment_id'),app_id=run.get('app_id'),source_hash=stamp,created_at=h.now(),snapshot_matches_current=snapshot_matches,current_source=snapshot_matches and report['source_graph']['matched'],verification='diagnostic_evidence_only')
+            def finalize(value):
+                value['findings']=findings_for_display(value)
+                value.update(id=str(uuid.uuid4()),run_id=run_id,source_revision=run.get('revision'),captured_at_revision=payload.revision,environment_id=run.get('environment_id'),app_id=run.get('app_id'),source_hash=stamp,created_at=h.now(),snapshot_matches_current=snapshot_matches,current_source=snapshot_matches and value['source_graph']['matched'],verification='diagnostic_evidence_only')
+                return value
+            report=finalize(report)
             with h.store.lock:
                 current=h.get_task(item_id);h.require_idle(current);h.require_revision(current,payload.revision)
                 target=next((r for r in current['runs'] if r['id']==run_id),None)
@@ -283,6 +343,9 @@ class DiagnosticsManager:
                 if current_binding!=(current.get('dify_app_id'),current.get('environment_id'),current.get('artifact')) or local_graph!=graph_artifact(h,current):raise HTTPException(409,'采集期间当前应用或成果内容已变化，诊断未保存，不能将旧来源算作当前方案。')
                 latest=h.store.get('environment',run.get('environment_id')) if env else None
                 if payload.read_remote and env and (not latest or binding(latest)!=binding(env)):raise HTTPException(409,'采集期间环境地址变化，诊断未保存，不能混用实例。')
+                if payload.read_remote and report.get('trace_state')!='paused' and new_pause(current):
+                    record_pause('final_check:before_save')
+                    report=finalize(paused_report());detail=trace=None
                 from .optional_branch_audit import audit
                 branch=audit(h,current,run,report,detail,trace)
                 if branch is not None:report['optional_branch_audit']=branch

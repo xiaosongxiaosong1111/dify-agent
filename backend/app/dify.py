@@ -8,6 +8,10 @@ import httpx
 from .providers import ProviderError, checked_url
 
 
+class DispatchPaused(Exception):
+    """Diagnosis-only synchronous dispatch guard stop; never a login failure."""
+
+
 class DifyError(ValueError):
     def __init__(self, message, *, result=None, http_status=None, code=None, outcome_unknown=False):
         super().__init__(message)
@@ -25,6 +29,8 @@ class DifyClient:
         # not change this adapter's owner, address or source identity.
         self.env = dict(env)
         self.store = store
+        # Optional synchronous check set only on a diagnosis-owned instance.
+        self._dispatch_guard = None
         try:
             base = checked_url(self.env["base_url"])
         except ProviderError:
@@ -45,6 +51,16 @@ class DifyClient:
             # must keep matching that source. Immutable in-process snapshots and
             # stateless SDK fixtures (no get/lock) stay on their captured values.
             self._managed = saved is not None or self.env.get("connection_revision") is not None
+
+    def set_dispatch_guard(self, guard):
+        if guard is not None and not callable(guard):
+            raise TypeError('dispatch guard must be callable or None')
+        self._dispatch_guard = guard
+
+    def check_dispatch(self, stage):
+        guard = self._dispatch_guard
+        if guard is not None:
+            guard(stage)
 
     def _store_capability(self, name):
         return getattr(self.store, name, None) if self.store is not None else None
@@ -109,6 +125,7 @@ class DifyClient:
     async def request(self, method, path, *, credential, secret_owner=None, _console_refreshed=False, **kwargs):
         if secret_owner is not None and credential != "dataset_api_key":
             raise DifyError("独立资源凭据只允许用于该知识库服务 API。")
+        self.check_dispatch('request.before_prepare')
         if credential == 'console_token':
             from .saved_console_reconnect import busy as reconnect_busy
             if reconnect_busy(self.store, self.env['id']):
@@ -121,8 +138,10 @@ class DifyClient:
             expires = expiry(key)
             if not key or (expires is not None and expires <= time.time()):
                 if not _console_refreshed and current and self._can_refresh() and available(self.store,current):
+                    self.check_dispatch('request.before_refresh')
                     await refresh(self,key,'token_expired' if key else 'token_missing')
                     _console_refreshed=True
+                    self.check_dispatch('request.after_refresh')
                     # Never reuse a token/CSRF half from before the await.
                     key, csrf, current = self._credentials(credential, secret_owner)
                     expires=expiry(key)
@@ -138,6 +157,7 @@ class DifyClient:
             # Dify verifies header AND cookie, including secure host-prefixed deployments.
             headers["Cookie"] = f"csrf_token={csrf}; __Host-csrf_token={csrf}"
         try:
+            self.check_dispatch('request.before_send')
             async with httpx.AsyncClient(timeout=90, follow_redirects=False, **self._client_options()) as client:
                 response = await client.request(method, self.base + path, headers=headers, **kwargs)
             if response.is_error:
@@ -151,7 +171,9 @@ class DifyClient:
                     from .console_reauth import available,refresh
                     current=self._current_environment()
                     if not _console_refreshed and current and self._can_refresh() and available(self.store,current):
+                        self.check_dispatch('request.before_refresh')
                         await refresh(self,key,'http_401_get' if method.upper()=='GET' else 'http_401_non_get')
+                        self.check_dispatch('request.after_refresh')
                         if method.upper()=='GET':
                             return await self.request(method,path,credential=credential,_console_refreshed=True,**kwargs)
                         raise DifyError('Dify 管理请求返回 HTTP 401，已更新管理凭据；原写入未自动重发，请先核对操作状态。',http_status=401)
@@ -168,19 +190,24 @@ class DifyClient:
                         if unchanged:
                             raise DifyError('自动登录后的管理令牌仍返回 HTTP 401，已暂停自动登录；未再次登录或重发。请核对原环境权限。',http_status=401,code='refreshed_token_rejected')
                         raise DifyError('管理连接或凭据已变化，此旧401响应不可用于当前新连接，当前请求已停止，未暂停自动登录、未重发原操作；请核对当前连接状态。',http_status=401,code='environment_changed')
+                    self.check_dispatch('request.after_response')
                     raise DifyError('Dify 管理连接返回 HTTP 401，当前管理凭据不可用。请在 Sierra 的 Dify 环境中重新使用邮箱密码连接；在 Dify 页面登录不会更新此连接。没有自动重新登录或重发本次操作。', http_status=401, code='console_http_error')
                 raise DifyError(f"Dify 返回 HTTP {response.status_code}。请核对所选环境的接口权限、凭据类型及版本。", http_status=response.status_code, code="console_http_error")
+            self.check_dispatch('request.after_response')
             if response.status_code == 204:
                 return {}
             return response.json()
         except httpx.TimeoutException as exc:
+            self.check_dispatch('request.after_error')
             raise DifyError("Dify 请求超时。外部写入结果可能未知，请先核对，不要直接重复创建。", code="console_timeout", outcome_unknown=method.upper() not in {'GET', 'HEAD', 'OPTIONS'}) from exc
         except httpx.RequestError as exc:
+            self.check_dispatch('request.after_error')
             uncertain_write = method.upper() not in {'GET', 'HEAD', 'OPTIONS'} and isinstance(exc, (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError))
             if uncertain_write:
                 raise DifyError('Dify 写请求的响应读取或传输中断，结果可能未知；请先核对远端状态，不要直接重复派发。', code='console_unreachable', outcome_unknown=True) from exc
             raise DifyError("无法连接目标 Dify 环境。可以继续生成待验证 DSL。", code="console_unreachable") from exc
         except ValueError as exc:
+            self.check_dispatch('request.after_error')
             if isinstance(exc, DifyError):
                 raise
             uncertain_write = method.upper() not in {'GET', 'HEAD', 'OPTIONS'}
@@ -191,6 +218,7 @@ class DifyClient:
         """Authenticate once and verify console access before returning transient tokens."""
         phase = 'login'
         try:
+            self.check_dispatch('login.before_send')
             async with httpx.AsyncClient(timeout=30, follow_redirects=False, **self._client_options()) as client:
                 response = await client.post(self.base + "/console/api/login", json={
                     "email": email, "password": base64.b64encode(password.encode("utf-8")).decode("ascii"),
@@ -208,12 +236,15 @@ class DifyClient:
                 csrf = cookies.get(prefix + "csrf_token", "")
                 if not access or not csrf or any(len(t) > 16384 or any(c.isspace() or c in ';,\r\n' for c in t) for t in (access, csrf)):
                     raise DifyError("Dify 未返回完整、有效的登录 Cookie；当前仅适配 1.17.1 邮箱密码登录。", code='login_cookies_invalid')
+                self.check_dispatch('login.after_response')
                 phase = 'probe'
+                self.check_dispatch('login.probe_before_send')
                 probe = await client.get(self.base + "/console/api/apps", params={"page": 1, "limit": 1},
                     headers={"Authorization": "Bearer " + access, "X-CSRF-Token": csrf,
                              "Cookie": f"{prefix}access_token={access}; {prefix}csrf_token={csrf}"})
                 if probe.status_code != 200 or not isinstance(probe.json().get("data"), list):
                     raise DifyError("登录后的应用列表读取未通过；原有连接凭据保留，请检查工作空间权限。", code='login_probe_failed', http_status=probe.status_code)
+                self.check_dispatch('login.probe_after_response')
                 return {"console_token": access, "csrf_token": csrf}
         except httpx.TimeoutException as exc:
             raise DifyError("Dify 登录连接超时。不会自动重试。", code='login_timeout' if phase == 'login' else 'login_probe_timeout') from exc
@@ -229,6 +260,7 @@ class DifyClient:
             csrf = tokens['csrf_token']
             headers = {'Authorization': 'Bearer ' + tokens['console_token'], 'X-CSRF-Token': csrf,
                        'Cookie': f'csrf_token={csrf}; __Host-csrf_token={csrf}'}
+            self.check_dispatch('workspace.before_send')
             async with httpx.AsyncClient(timeout=30, follow_redirects=False, **self._client_options()) as client:
                 response = await client.get(self.base + '/console/api/workspaces/current/summary', headers=headers)
             if response.status_code != 200:
