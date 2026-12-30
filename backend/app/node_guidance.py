@@ -65,6 +65,8 @@ RULES = {
         'over-write来源必须与目标标量类型一致且路径可用；每个变量全图唯一writer，同一assigner项列表不能读取正在写入的状态，不允许隐式并行竞争。',
         '不同变量可由各自唯一writer串行更新；这不授权同一变量多写、全局跨会话状态或未明确的业务转移算法。',
         'boolean会话状态可把互斥分支的boolean code输出经first_available变量聚合，再由同一个根assigner写入；false是有效候选、不跳过；不新增未明确的状态或业务规则。',
+        '仅当业务已明确分别合并回复与会话状态时，才采用串联拓扑：两互斥分支各显式产出string回复与boolean状态，控制流只让两分支分别连入回复聚合（如merge_reply），再由merge_reply依次连状态聚合（如merge_state）、唯一assigner（如remember）和answer；两聚合均用first_available，两聚合的variables选择器各自引用两分支字段，无需两分支直连merge_state；answer引用merge_reply.output，assigner读取merge_state.output。',
+        '聚合value配置不能代替控制流真实边；不得让无入边聚合与另一聚合并排指向writer，不得虚构默认生产者。若单一同类型状态值已确定覆盖每条写入路径，可直接引用，不额外造聚合；false是有效候选不得跳过，聚合须覆盖所有写入路径，不套用于未确认规则。',
         'Chatflow中template-transform的variables绑定会话状态时，必须显式声明value_type且与声明类型一致（例如boolean状态写value_type为boolean，不省略、不用string隐式转换）；Workflow不引入会话状态。',
     ],
 }
