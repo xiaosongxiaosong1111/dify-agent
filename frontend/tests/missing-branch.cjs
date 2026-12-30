@@ -7,6 +7,10 @@ function check(fn){fn();passed++}
 const start={id:'start',type:'start',config:{}},end={id:'end',type:'end',config:{}};
 const code=id=>({id,type:'code',config:{outputs:{result:{type:'string'}}}});
 const cond=(id,cases,extra={})=>({id,type:'if-else',title:id+'条件',config:{cases:cases.map(case_id=>({case_id,logical_operator:'and',conditions:[{comparison_operator:'contains',varType:'string',value:'x'}]}))},...extra});
+const guardCond=(id,extId)=>({id,type:'if-else',config:{cases:[{case_id:'success',logical_operator:'and',conditions:[{variable_selector:[extId,'__is_success'],varType:'number',comparison_operator:'=',value:'1'}]}]}});
+const extractor=id=>({id,type:'parameter-extractor',config:{}});
+const kb=id=>({id,type:'knowledge-retrieval',config:{}});
+const templateNode=(id,code='模板正文SHOULD_NOT_LEAK')=>({id,type:'template-transform',config:{template:code}});
 const text=p=>typeof p==='string'?p:JSON.stringify(p,null,2);
 const analyze=(p,appType)=>analyzeMissingBranches(text(p),appType);
 const planEdge=(p,source,handle,target,appType)=>planMissingEdge(text(p),{source,handle,target,appType});
@@ -319,5 +323,108 @@ check(()=>{
  const boundary={nodes:[start,cond('c1',cases50),end,...extra97],edges:[{source:'start',source_handle:'source',target:'c1'}]};
  const d=analyze(boundary);
  assert.equal(d.ok,true);assert.equal(d.candidates.length,50);
+});
+check(()=>{
+ const p={schema_version:1,nodes:[
+  start,extractor('ext'),guardCond('gate','ext'),kb('kb'),code('step'),
+  cond('other',['hit']),templateNode('tpl'),end,
+ ],edges:[
+  {source:'start',source_handle:'source',target:'ext'},
+  {source:'ext',source_handle:'source',target:'gate'},
+  {source:'gate',source_handle:'success',target:'kb'},
+  {source:'gate',source_handle:'false',target:'tpl'},
+  {source:'kb',source_handle:'source',target:'step'},
+  {source:'step',source_handle:'source',target:'other'},
+  {source:'other',source_handle:'hit',target:'end'},
+  {source:'other',source_handle:'false',target:'tpl'},
+  {source:'tpl',source_handle:'source',target:'end'},
+ ]};
+ const a=analyze(p,'advanced-chat');
+ assert.equal(a.ok,true);assert.equal(a.candidates.length,0);
+ assert.equal(a.templateWarnings.length,1);assert.equal(a.templateWarningNote,'');
+ const w=a.templateWarnings[0];
+ assert.equal(w.extractorId,'ext');assert.equal(w.guardId,'gate');assert.equal(w.successCaseId,'success');
+ assert.deepEqual(w.condition,{variable_selector:['ext','__is_success'],varType:'number',comparison_operator:'=',value:'1'});
+ assert.deepEqual(w.falseExit,{source:'gate',target:'tpl',handle:'false'});
+ assert.equal(w.knowledgeNodeId,'kb');assert.equal(w.otherConditionId,'other');assert.equal(w.otherHandle,'false');
+ assert.equal(w.templateNodeId,'tpl');
+ assert.equal(w.samplePath[0].source,'start');assert.equal(w.samplePath.at(-1).target,'tpl');
+ assert.equal(w.samplePath.at(-1).handle,'false');
+ assert.equal(w.pathTotalSteps,6);assert.equal(w.pathTruncated,false);
+ assert.match(w.pathText,/kb/);assert.match(w.pathText,/other.*-\[false\]->.*tpl/);
+ assert.equal(w.pathText.includes('模板正文SHOULD_NOT_LEAK'),false);
+});
+check(()=>{
+ const build=extra=>{
+  const p={schema_version:1,nodes:[start,extractor('ext'),guardCond('gate','ext'),kb('kb'),code('step'),cond('other',['hit']),templateNode('tpl'),end],edges:[
+   {source:'start',source_handle:'source',target:'ext'},
+   {source:'ext',source_handle:'source',target:'gate'},
+   {source:'gate',source_handle:'success',target:'kb'},
+   {source:'gate',source_handle:'false',target:'tpl'},
+   {source:'kb',source_handle:'source',target:'step'},
+   {source:'step',source_handle:'source',target:'other'},
+   {source:'other',source_handle:'hit',target:'end'},
+   {source:'other',source_handle:'false',target:'tpl'},
+  ]};
+  if(extra)extra(p);
+  return p;
+ };
+ const full=build();
+ assert.equal(analyze(full).templateWarnings.length,1);
+ const sib=JSON.stringify(build(p=>{p.edges=p.edges.filter(e=>!(e.source==='other'&&e.source_handle==='false'))}));
+ assert.equal(analyzeMissingBranches(sib,'advanced-chat').templateWarnings.length,0);
+ const preview=planMissingEdge(sib,{source:'other',handle:'false',target:'tpl',appType:'advanced-chat'});
+ assert.equal(preview.ok,true);assert.equal(preview.templateWarnings.length,1);
+ assert.equal(preview.templateWarnings[0].otherConditionId,'other');
+ assert.equal(preview.templateWarnings[0].otherHandle,'false');
+ assert.equal(preview.templateWarnings[0].templateNodeId,'tpl');
+ assert.equal(preview.templateWarnings[0].pathText.includes('模板正文SHOULD_NOT_LEAK'),false);
+ assert.equal(analyzeMissingBranches(sib,'advanced-chat').templateWarnings.length,0);
+ const after=analyzeMissingBranches(preview.text,'advanced-chat');
+ assert.equal(after.ok,true);assert.equal(after.templateWarnings.length,1);
+ const missingGuardFalse=build(p=>{p.edges=p.edges.filter(e=>!(e.source==='gate'&&e.source_handle==='false'))});
+ const rawGuard=text(missingGuardFalse);
+ assert.equal(analyzeMissingBranches(rawGuard,'advanced-chat').templateWarnings.length,0);
+ const guardPreview=planMissingEdge(rawGuard,{source:'gate',handle:'false',target:'tpl',appType:'advanced-chat'});
+ assert.equal(guardPreview.ok,true);assert.equal(guardPreview.templateWarnings.length,1);
+ assert.equal(guardPreview.templateWarnings[0].guardId,'gate');
+ const noKnowledge=build(p=>{p.edges=p.edges.map(e=>e.source==='gate'&&e.source_handle==='success'?{...e,target:'end'}:e);p.nodes=p.nodes.filter(n=>n.id!=='kb'&&n.id!=='step');p.edges=p.edges.filter(e=>e.source!=='kb'&&e.source!=='step')});
+ assert.equal(analyze(noKnowledge).templateWarnings.length,0);
+ const sameGuardNodes=[start,kb('kb'),extractor('ext'),guardCond('gate','ext'),templateNode('tpl'),end];
+ const sameGuard={schema_version:1,nodes:sameGuardNodes,edges:[
+  {source:'start',source_handle:'source',target:'kb'},
+  {source:'kb',source_handle:'source',target:'ext'},
+  {source:'ext',source_handle:'source',target:'gate'},
+  {source:'gate',source_handle:'success',target:'tpl'},
+  {source:'gate',source_handle:'false',target:'tpl'},
+ ]};
+ assert.equal(analyze(sameGuard).templateWarnings.length,0);
+ const aggregated=build(p=>{p.edges=p.edges.filter(e=>!(e.source==='other'));p.nodes=p.nodes.filter(n=>n.id!=='other');p.edges=p.edges.map(e=>e.source==='step'?{...e,target:'tpl'}:e)});
+ assert.equal(analyze(aggregated).templateWarnings.length,0);
+ const templateFirst=build(p=>{p.edges=p.edges.map(e=>e.source==='gate'&&e.source_handle==='success'?{...e,target:'tpl'}:e);p.edges.push({source:'tpl',source_handle:'source',target:'kb'})});
+ assert.equal(analyze(templateFirst).templateWarnings.length,0);
+ const unreachable=build(p=>{p.edges=p.edges.filter(e=>e.source!=='kb'&&e.source!=='gate');p.edges.push({source:'gate',source_handle:'success',target:'end'},{source:'gate',source_handle:'false',target:'tpl'})});
+ assert.equal(analyze(unreachable).templateWarnings.length,0);
+ const notTemplate=build(p=>{p.nodes=p.nodes.map(n=>n.id==='tpl'?{id:'tpl',type:'code',config:{}}:n)});
+ assert.equal(analyze(notTemplate).templateWarnings.length,0);
+ const indirectFalse=build(p=>{p.nodes.push(code('mid'));p.edges=p.edges.map(e=>e.source==='gate'&&e.source_handle==='false'?{...e,target:'mid'}:e);p.edges.push({source:'mid',source_handle:'source',target:'tpl'})});
+ assert.equal(analyze(indirectFalse).templateWarnings.length,0);
+ const hitHandle=build(p=>{p.edges=p.edges.map(e=>{if(e.source==='other'&&e.source_handle==='hit')return {...e,target:'tpl'};if(e.source==='other'&&e.source_handle==='false')return {...e,target:'end'};return e})});
+ const hit=analyze(hitHandle);
+ assert.equal(hit.templateWarnings.length,1);assert.equal(hit.templateWarnings[0].otherHandle,'hit');
+});
+check(()=>{
+ const p={schema_version:1,nodes:[start,extractor('ext'),guardCond('gate','ext'),kb('kb'),code('step'),cond('other',['hit']),templateNode('tpl'),end],edges:[
+  {source:'start',source_handle:'source',target:'ext'},
+  {source:'ext',source_handle:'source',target:'gate'},
+  {source:'gate',source_handle:'success',target:'kb'},
+  {source:'gate',source_handle:'false',target:'tpl'},
+  {source:'kb',source_handle:'source',target:'step'},
+  {source:'step',source_handle:'source',target:'other'},
+  {source:'other',source_handle:'hit',target:'tpl'},
+  {source:'other',source_handle:'false',target:'end'},
+ ]};
+ const a=analyze(p);
+ assert.equal(a.templateWarnings.length,1);assert.equal(a.templateWarnings[0].otherHandle,'hit');
 });
 console.log(JSON.stringify({passed,failed:0}));

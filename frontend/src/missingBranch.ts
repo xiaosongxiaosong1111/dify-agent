@@ -27,19 +27,32 @@ export type ExtractionRouteWarning={
  reachability:'only_failure_exit'|'alternative_path';
  reachabilityLabel:'仅经此失败出口可达'|'另有路径可达';
 };
+export type TemplateSharingWarning={
+ extractorId:string;guardId:string;successCaseId:string;
+ condition:{variable_selector:[string,string];varType:'number';comparison_operator:'=';value:'1'};
+ falseExit:ExtractionRouteStep;
+ knowledgeNodeId:string;
+ otherConditionId:string;otherHandle:string;
+ templateNodeId:string;
+ samplePath:ExtractionRouteStep[];
+ pathText:string;pathTotalSteps:number;pathTruncated:boolean;
+};
 export type MissingBranchAnalysis={
  ok:boolean;error:string;limited:boolean;candidates:MissingBranchCandidate[];
  entry:string|null;rootNodeCount:number;
  warnings:ExtractionRouteWarning[];warningNote:string;
+ templateWarnings:TemplateSharingWarning[];templateWarningNote:string;
 };
 export type MissingBranchDraft={taskId:string;revision:number;sourceText:string;text:string};
 export type MissingBranchChoice={source:string;handle:string;target:string;appType?:string};
 export type MissingEdge={source:string;source_handle:string;target:string};
 export type MissingEdgeResult=
- |{ok:true;text:string;edge:MissingEdge;newlyReachable:number|null;sourceWasUnreachable:boolean;warnings:ExtractionRouteWarning[];warningNote:string}
+ |{ok:true;text:string;edge:MissingEdge;newlyReachable:number|null;sourceWasUnreachable:boolean;warnings:ExtractionRouteWarning[];warningNote:string;templateWarnings:TemplateSharingWarning[];templateWarningNote:string}
  |{ok:false;error:string};
 export const MAX_EXTRACTION_WARNINGS=12;
 export const MAX_EXTRACTION_PATH_STEPS=12;
+export const MAX_TEMPLATE_SHARING_WARNINGS=12;
+export const MAX_TEMPLATE_SHARING_PATH_STEPS=12;
 
 type EdgesSpan={start:number;insertAt:number;empty:boolean};
 type ScanResult={ok:true;edges:EdgesSpan}|{ok:false;error:string};
@@ -512,11 +525,102 @@ function computeExtractionWarnings(ctx:Context,extra?:GraphEdgeLink):{warnings:E
  return {warnings,warningNote:truncated?`提取失败路径提示超过上限（${MAX_EXTRACTION_WARNINGS} 条），已仅显示前 ${MAX_EXTRACTION_WARNINGS} 条，请人工核对其它参数提取节点。`:''};
 }
 
+function boundTemplatePath(fullSteps:ExtractionRouteStep[]):{samplePath:ExtractionRouteStep[];pathText:string;pathTruncated:boolean}{
+ const pathTotalSteps=fullSteps.length;
+ if(pathTotalSteps<=MAX_TEMPLATE_SHARING_PATH_STEPS)return {samplePath:fullSteps,pathText:formatExtractionPath(fullSteps),pathTruncated:false};
+ const tailCount=Math.min(4,MAX_TEMPLATE_SHARING_PATH_STEPS-1),headCount=MAX_TEMPLATE_SHARING_PATH_STEPS-tailCount;
+ const head=fullSteps.slice(0,headCount),tail=fullSteps.slice(pathTotalSteps-tailCount);
+ const samplePath=[...head,...tail],omitted=pathTotalSteps-samplePath.length;
+ const headText=formatExtractionPath(head);
+ let tailText='';
+ for(const step of tail)tailText+=step.handle==='source'?` → ${panelIdentifier(step.target)}`:` -[${panelIdentifier(step.handle)}]-> ${panelIdentifier(step.target)}`;
+ return {samplePath,pathText:`${headText} …（省略 ${omitted} 步）…${tailText}`,pathTruncated:true};
+}
+function findKnowledgeBranchToTemplate(ctx:Context,templateId:string,guardId:string,falseLink:GraphEdgeLink,extra?:GraphEdgeLink):{knowledgeId:string;otherConditionId:string;otherHandle:string;steps:ExtractionRouteStep[]}|null{
+ if(!ctx.entry||!ctx.nodes.has(ctx.entry))return null;
+ type State={node:string;passed:boolean;prev:number;edge:ExtractionRouteStep|null};
+ const entryPassed=ctx.nodes.get(ctx.entry)!.type==='knowledge-retrieval';
+ const states:State[]=[{node:ctx.entry,passed:entryPassed,prev:-1,edge:null}];
+ const seen=new Map<string,number>([[JSON.stringify([ctx.entry,entryPassed]),0]]);
+ const maxStates=ctx.order.length*2+2;
+ for(let head=0;head<states.length;head++){
+  if(states.length>maxStates)break;
+  const state=states[head],node=ctx.nodes.get(state.node);
+  if(!node)continue;
+  for(const link of outgoingLinks(ctx,state.node,extra)){
+   if(state.node===falseLink.source&&link.handle===falseLink.handle&&link.target===falseLink.target)continue;
+   const targetNode=ctx.nodes.get(link.target);
+   if(!targetNode)continue;
+   if(link.target===templateId){
+    if(state.passed&&node.type==='if-else'&&state.node!==guardId){
+     const prior:ExtractionRouteStep[]=[];
+     let cursor=head;
+     while(cursor>0){const item=states[cursor];prior.push(item.edge!);cursor=item.prev}
+     prior.reverse();
+     const full=[...prior,{source:state.node,target:link.target,handle:link.handle}];
+     const knowledgeId=[ctx.entry,...full.map(step=>step.target)].find(id=>ctx.nodes.get(id)?.type==='knowledge-retrieval');
+     if(!knowledgeId)continue;
+     return {knowledgeId,otherConditionId:state.node,otherHandle:link.handle,steps:full};
+    }
+    continue;
+   }
+   const passed=state.passed||targetNode.type==='knowledge-retrieval';
+   const key=JSON.stringify([link.target,passed]);
+   if(seen.has(key))continue;
+   if(seen.size>=maxStates)break;
+   seen.set(key,states.length);
+   states.push({node:link.target,passed,prev:head,edge:{source:state.node,target:link.target,handle:link.handle}});
+  }
+ }
+ return null;
+}
+function buildTemplateSharingWarning(ctx:Context,extractorId:string,guardId:string,caseId:string,falseLink:GraphEdgeLink,extra?:GraphEdgeLink):TemplateSharingWarning|null{
+ const template=ctx.nodes.get(falseLink.target);
+ if(!template||template.type!=='template-transform')return null;
+ const found=findKnowledgeBranchToTemplate(ctx,template.id,guardId,falseLink,extra);
+ if(!found)return null;
+ const falseExit:ExtractionRouteStep={source:falseLink.source,target:falseLink.target,handle:falseLink.handle};
+ const bounded=boundTemplatePath(found.steps);
+ return {
+  extractorId,guardId,successCaseId:caseId,
+  condition:{variable_selector:[extractorId,'__is_success'],varType:'number',comparison_operator:'=',value:'1'},
+  falseExit,knowledgeNodeId:found.knowledgeId,
+  otherConditionId:found.otherConditionId,otherHandle:found.otherHandle,templateNodeId:template.id,
+  samplePath:bounded.samplePath,pathText:bounded.pathText,pathTotalSteps:found.steps.length,pathTruncated:bounded.pathTruncated,
+ };
+}
+function computeTemplateSharingWarnings(ctx:Context,extra?:GraphEdgeLink):{warnings:TemplateSharingWarning[];warningNote:string}{
+ if(!ctx.entry)return {warnings:[],warningNote:''};
+ const reachable=reachableFrom(ctx,ctx.entry,extra),warnings:TemplateSharingWarning[]=[];
+ let truncated=false;
+ for(const extractorId of ctx.order){
+  const extractor=ctx.nodes.get(extractorId)!;
+  if(extractor.type!=='parameter-extractor'||!reachable.has(extractorId))continue;
+  const extractorLinks=outgoingLinks(ctx,extractorId,extra);
+  if(extractorLinks.length!==1)continue;
+  const next=extractorLinks[0];
+  if(next.handle!=='source')continue;
+  const guard=ctx.nodes.get(next.target);
+  if(!guard||guard.type!=='if-else')continue;
+  const guardCase=extractionGuardCase(ctx,guard.id,extractorId);
+  if(!guardCase)continue;
+  const guardLinks=outgoingLinks(ctx,guard.id,extra);
+  const falseLinks=guardLinks.filter(link=>link.handle==='false');
+  if(falseLinks.length!==1)continue;
+  const falseLink={source:guard.id,...falseLinks[0]};
+  const warning=buildTemplateSharingWarning(ctx,extractorId,guard.id,guardCase.caseId,falseLink,extra);
+  if(!warning)continue;
+  if(warnings.length>=MAX_TEMPLATE_SHARING_WARNINGS){truncated=true;break;}
+  warnings.push(warning);
+ }
+ return {warnings,warningNote:truncated?`提取失败共用模板提示超过上限（${MAX_TEMPLATE_SHARING_WARNINGS} 条），已仅显示前 ${MAX_TEMPLATE_SHARING_WARNINGS} 条，请人工核对其它参数提取节点。`:''};
+}
+
 export function analyzeMissingBranches(text:string,appType?:string):MissingBranchAnalysis{
  const built=buildContext(text,appType);
- if(!built.ok)return {ok:false,error:built.error,limited:built.limited===true,candidates:[],entry:null,rootNodeCount:0,warnings:[],warningNote:''};
+ if(!built.ok)return {ok:false,error:built.error,limited:built.limited===true,candidates:[],entry:null,rootNodeCount:0,warnings:[],warningNote:'',templateWarnings:[],templateWarningNote:''};
  const ctx=built.ctx,missing=collectMissingExits(ctx);
- if(!missing.ok)return {ok:false,error:missing.error,limited:missing.limited,candidates:[],entry:ctx.entry,rootNodeCount:ctx.order.length,warnings:[],warningNote:''};
+ if(!missing.ok)return {ok:false,error:missing.error,limited:missing.limited,candidates:[],entry:ctx.entry,rootNodeCount:ctx.order.length,warnings:[],warningNote:'',templateWarnings:[],templateWarningNote:''};
  const candidates:MissingBranchCandidate[]=[],cycleCache=new Map<string,Set<string>>();
  for(const item of missing.missing){
   const source=item.source,node=ctx.nodes.get(source)!;
@@ -532,7 +636,8 @@ export function analyzeMissingBranches(text:string,appType?:string):MissingBranc
   candidates.push({source,sourceTitle:panelTitle(node.title),handle:item.handle,kind:item.handle==='false'?'false':'case',label:item.label,targets});
  }
  const extraction=computeExtractionWarnings(ctx);
- return {ok:true,error:'',limited:false,candidates,entry:ctx.entry,rootNodeCount:ctx.order.length,warnings:extraction.warnings,warningNote:extraction.warningNote};
+ const templateSharing=computeTemplateSharingWarnings(ctx);
+ return {ok:true,error:'',limited:false,candidates,entry:ctx.entry,rootNodeCount:ctx.order.length,warnings:extraction.warnings,warningNote:extraction.warningNote,templateWarnings:templateSharing.warnings,templateWarningNote:templateSharing.warningNote};
 }
 
 export function planMissingEdge(text:string,choice:MissingBranchChoice):MissingEdgeResult{
@@ -569,5 +674,6 @@ export function planMissingEdge(text:string,choice:MissingBranchChoice):MissingE
   newlyReachable=count;
  }
  const extraction=computeExtractionWarnings(ctx,{source:choice.source,target:choice.target,handle:choice.handle});
- return {ok:true,text:newText,edge,newlyReachable,sourceWasUnreachable,warnings:extraction.warnings,warningNote:extraction.warningNote};
+ const templateSharing=computeTemplateSharingWarnings(ctx,{source:choice.source,target:choice.target,handle:choice.handle});
+ return {ok:true,text:newText,edge,newlyReachable,sourceWasUnreachable,warnings:extraction.warnings,warningNote:extraction.warningNote,templateWarnings:templateSharing.warnings,templateWarningNote:templateSharing.warningNote};
 }
