@@ -48,7 +48,7 @@ def test_invalid_or_unknown_aggregation_configuration_rejected(patch):
 
 def test_missing_default_branch_candidate_rejected():
     plan=merge_plan();cfg(plan)['variables']=[['ask','output']]
-    result=validate_plan(task(),plan);assert not result['valid'] and any('没有任何候选' in e for e in result['errors'])
+    result=validate_plan(task(),plan);assert not result['valid'] and any('没有任何候选' in e and 'start → route → respond → merge' in e for e in result['errors'])
 
 
 def test_global_fallback_explicitly_covers_other_branch():
@@ -86,6 +86,83 @@ def test_aggregation_chain_keeps_common_output_available():
 def test_nonancestor_candidate_rejected_even_with_valid_fallback():
     plan=merge_plan();plan['nodes'].append({'id':'other_end','type':'end','config':{'outputs':[{'variable':'value','value_selector':['start','query']}]}});plan['edges'].append({'source':'start','target':'other_end'});cfg(plan)['variables']=[['other_end','value'],['start','query']]
     assert not validate_plan(task(),plan)['valid']
+
+
+def test_candidate_errors_distinguish_missing_self_nonancestor_and_missing_output():
+    plan=merge_plan();cfg(plan)['variables']=[['ghost-secret-<script>','output']]
+    errors=validate_plan(task(),plan)['errors']
+    assert any(e.startswith('变量聚合 merge：第 1 个候选') and '引用的节点不存在' in e and '必须来自实际上游节点' in e for e in errors)
+    assert not any('ghost-secret' in e or '<script>' in e for e in errors)
+    plan=merge_plan();cfg(plan)['variables']=[['merge','output']]
+    errors=validate_plan(task(),plan)['errors']
+    assert any(e.startswith('变量聚合 merge：第 1 个候选') and '自身' in e and '必须来自实际上游节点' in e for e in errors)
+    # end exists in the same graph but is downstream of merge, not an ancestor.
+    plan=merge_plan();cfg(plan)['variables']=[['end','output']]
+    errors=validate_plan(task(),plan)['errors']
+    assert any(e.startswith('变量聚合 merge：第 1 个候选') and '不是该聚合的实际上游' in e and '必须来自实际上游节点' in e for e in errors)
+    plan=merge_plan();cfg(plan)['variables']=[['ask','does-not-exist']]
+    errors=validate_plan(task(),plan)['errors']
+    assert any(e.startswith('变量聚合 merge：第 1 个候选') and '引用了不存在的输出变量' in e for e in errors)
+
+
+def test_uncovered_long_path_shows_head_tail_and_explicit_omission():
+    plan=merge_plan();chain=[f'n{i}' for i in range(10)]
+    plan['edges']=[e for e in plan['edges'] if not (e['source']=='respond' and e['target']=='merge')]
+    previous='respond'
+    for node_id in chain:
+        plan['nodes'].insert(-1,{'id':node_id,'type':'template-transform','config':{'template':'x','variables':[]}})
+        plan['edges'].append({'source':previous,'target':node_id});previous=node_id
+    plan['edges'].append({'source':previous,'target':'merge'})
+    cfg(plan)['variables']=[['ask','output']]
+    first=validate_plan(task(),plan)['errors'];second=validate_plan(task(),plan)['errors']
+    assert first==second
+    path='start → route → respond → …（省略 8 个中间节点）… → n8 → n9 → merge'
+    assert any('没有任何候选' in e and path in e for e in first)
+
+
+def test_uncovered_path_is_shortest_and_cycle_safe():
+    from app.aggregation import validate_aggregation
+    nodes={
+        'start':{'id':'start','type':'start','config':{}},
+        'route':{'id':'route','type':'if-else','config':{}},
+        'p':{'id':'p','type':'template-transform','config':{}},
+        'a':{'id':'a','type':'template-transform','config':{}},
+        'b':{'id':'b','type':'template-transform','config':{}},
+        'c':{'id':'c','type':'template-transform','config':{}},
+        'merge':{'id':'merge','type':'variable-aggregator','config':{'variables':[['p','output']],'output_type':'string','selection_mode':'first_available'}},
+    }
+    outputs={'start':set(),'route':set(),'p':{'output'},'a':{'output'},'b':{'output'},'c':{'output'},'merge':set()}
+    predecessors={
+        'start':set(),'route':{'start'},'p':{'route'},'a':{'route','b'},'b':{'route','a'},'c':{'route','a','b'},
+        'merge':{'p','c'},
+    }
+    # route -> c -> merge is shorter than route -> b -> a -> merge; b <-> a is a cycle.
+    errors,_=validate_aggregation(nodes['merge'],nodes,outputs,predecessors,'start','workflow')
+    assert any('没有任何候选' in e and 'start → route → c → merge' in e for e in errors)
+
+
+def test_malicious_selector_values_and_unsafe_ids_not_echoed():
+    plan=merge_plan()
+    cfg(plan)['variables']=[['<img src=x onerror=alert(1)>','secret-token-xyz'],[123,'output'],['ask','bad<script>']]
+    errors=validate_plan(task(),plan)['errors']
+    assert not any(marker in e for e in errors for marker in ('<img','onerror','secret-token-xyz','123','bad<script>'))
+    assert any(e.startswith('变量聚合 merge：第 1 个候选') and '引用的节点不存在' in e for e in errors)
+    assert any(e.startswith('变量聚合 merge：第 2 个候选') and '[节点 ID, 输出变量]' in e for e in errors)
+    assert any(e.startswith('变量聚合 merge：第 3 个候选') and '引用了不存在的输出变量' in e for e in errors)
+    from app.aggregation import validate_aggregation
+    bad='<script>alert(1)</script>'
+    nodes={
+        'start':{'id':'start','type':'start','config':{}},
+        'route':{'id':'route','type':'if-else','config':{}},
+        'p':{'id':'p','type':'template-transform','config':{}},
+        bad:{'id':bad,'type':'template-transform','config':{}},
+        'merge':{'id':'merge','type':'variable-aggregator','config':{'variables':[['p','output']],'output_type':'string','selection_mode':'first_available'}},
+    }
+    outputs={'start':set(),'route':set(),'p':{'output'},bad:{'output'},'merge':set()}
+    predecessors={'start':set(),'route':{'start'},'p':{'route'},bad:{'route'},'merge':{'p',bad}}
+    errors,_=validate_aggregation(nodes['merge'],nodes,outputs,predecessors,'start','workflow')
+    assert any('没有任何候选' in e and 'start → route → （节点ID已省略） → merge' in e for e in errors)
+    assert not any('script' in e for e in errors)
 
 
 def test_saved_plan_confirmation_and_source_summary(client):
