@@ -57,6 +57,10 @@ class ConfigurationManager:
     def snapshot(self,item_id):return self.h.store.get('configuration_resources',item_id)
     def snapshot_current(self,task,snap):
         if not snap or snap['environment_id']!=task.get('environment_id') or snap['environment_stamp']!=env_stamp(self.h,task):return False
+        rows=snap.get('datasets')
+        if not isinstance(rows,list):return False
+        ids=[row.get('id') for row in rows if isinstance(row,dict) and isinstance(row.get('id'),str) and row.get('id')]
+        if len(ids)!=len(rows) or len(set(ids))!=len(ids):return False
         age=(datetime.now(timezone.utc)-datetime.fromisoformat(snap['observed_at'])).total_seconds()
         return 0<=age<=900
 
@@ -66,14 +70,22 @@ class ConfigurationManager:
             task=h.get_task(item_id);h.require_idle(task);h.require_revision(task,revision);env=h.store.get('environment',task.get('environment_id') or '')
             generation=task.get('pause_generation',0);stamp=env_stamp(h,task);job={'id':item_id,'status':'running','revision':revision,'started_at':h.now()};h.store.put('configuration_discovery',item_id,job)
         snap={'id':str(uuid.uuid4()),'environment_id':task.get('environment_id'),'environment_stamp':stamp,'observed_at':h.now(),'models':[],'datasets':[],'errors':[],'models_truncated':False,'datasets_truncated':False,'source':'console' if env else 'offline'}
-        def guard():
-            current=h.get_task(item_id)
-            if current['revision']!=revision or current.get('pause_generation',0)!=generation or env_stamp(h,current)!=stamp:raise HTTPException(409,'读取期间任务、环境或暂停状态变化；旧目录未写入。')
+        def guard(_stage=None):
+            with h.store.lock:
+                current=h.store.get('task',item_id)
+                valid=(isinstance(current,dict) and current.get('id')==item_id
+                       and current.get('revision')==revision
+                       and current.get('pause_generation',0)==generation
+                       and current.get('environment_id')==snap['environment_id']
+                       and env_stamp(h,current)==stamp)
+            if not valid:raise HTTPException(409,'读取期间任务、环境或暂停状态变化；旧目录未写入。')
         try:
             if not env:snap['errors'].append('尚未选择目标环境；只能保留用户已填写的模型／知识库标识，无法验证可用性。')
             elif env.get('version')!=h.TARGET_DIFY_VERSION:snap['errors'].append('目标版本与当前适配基线不符，未读取目录。')
             else:
                 adapter=DifyClient(env,h.store)
+                set_dispatch_guard=getattr(adapter,'set_dispatch_guard',None)
+                if callable(set_dispatch_guard):set_dispatch_guard(guard)
                 try:
                     rows=models_metadata(await adapter.models('llm'),'llm');guard()
                     eligible=[r for r in rows if r['selectable']]
@@ -88,7 +100,12 @@ class ConfigurationManager:
                 for page in range(1,4):
                     guard()
                     try:
-                        payload=datasets_metadata(await adapter.console_datasets(page,100));snap['datasets']+=payload['data']
+                        payload=datasets_metadata(await adapter.console_datasets(page,100))
+                        seen_ids={d['id'] for d in snap['datasets']}
+                        for row in payload['data']:
+                            if row['id'] in seen_ids:raise HTTPException(409,'知识库目录出现重复条目；本次读取已停止，已有目录未覆盖，请核对目录分页或数据后重新读取。')
+                            seen_ids.add(row['id'])
+                        snap['datasets']+=payload['data']
                         if not payload['has_more']:break
                         if page==3:snap['datasets_truncated']=True
                     except DifyError as exc:snap['errors'].append(safe_text('知识库目录读取失败：'+str(exc)));break
