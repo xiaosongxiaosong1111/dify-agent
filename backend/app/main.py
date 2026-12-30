@@ -86,7 +86,7 @@ async def lifespan(application):
     yield
 
 
-app = FastAPI(title="Sierra 本机工作台", version="0.446.0", lifespan=lifespan)
+app = FastAPI(title="Sierra 本机工作台", version="0.447.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:8765", "http://localhost:8765"], allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type"], expose_headers=["X-Sierra-Settings-Source"])
 
 REQ_KEYS = ("goal", "audience", "input", "output", "rules", "knowledge", "exceptions", "tests")
@@ -1962,6 +1962,51 @@ def require_manual_entry_runtime(task):
         if any(n.get('data',{}).get('type')=='trigger-schedule' for n in root['workflow']['graph']['nodes']):raise HTTPException(422,RUNTIME_LIMIT)
 
 
+class _ImportDispatchPaused(Exception):
+    def __init__(self, *, dispatched=False):
+        self.dispatched = dispatched
+
+
+def _import_paused_now(item_id, admitted_id, admitted_generation, admitted_paused):
+    with store.lock:
+        current = get_task(item_id)
+        return (current.get('id') != admitted_id
+                or current.get('pause_generation', 0) != admitted_generation
+                or (current.get('status') == 'paused' and not admitted_paused))
+
+
+def _import_dispatch_guard(item_id, admitted_id, admitted_generation, admitted_paused, state, *, write):
+    def guard(stage):
+        if write and stage == 'request.before_send':
+            if _import_paused_now(item_id, admitted_id, admitted_generation, admitted_paused):
+                raise _ImportDispatchPaused(dispatched=False)
+            state['write_dispatched'] = True
+            return
+        if state.get('write_dispatched'):
+            if stage in {'request.after_response', 'request.after_error'}:
+                return
+            if _import_paused_now(item_id, admitted_id, admitted_generation, admitted_paused):
+                raise _ImportDispatchPaused(dispatched=True)
+            return
+        if _import_paused_now(item_id, admitted_id, admitted_generation, admitted_paused):
+            raise _ImportDispatchPaused(dispatched=False)
+    return guard
+
+
+def _import_guarded_client(env, guard):
+    client = DifyClient(env, store)
+    setter = getattr(client, 'set_dispatch_guard', None)
+    if callable(setter):
+        setter(guard)
+    return client
+
+
+def _import_paused_error(exc):
+    if exc.dispatched:
+        return DifyError('Dify 管理请求返回 HTTP 401，原写入未自动重发；任务已暂停，已停止继续派发剩余认证步骤，请核对原操作状态。', http_status=401, code='console_http_error')
+    return DifyError('本已开始的导入在核对来源或派发前任务被暂停或状态代际变化；本次未创建应用，草稿、修订、原运行记录与已确认来源保留，恢复后须主动重试。', code='import_paused_before_dispatch', outcome_unknown=False)
+
+
 @app.post("/api/tasks/{item_id}/import")
 async def import_task(item_id: str, payload: Revision):
     checked_task=get_task(item_id);require_manual_entry_runtime(checked_task);require_dsl_preservation(checked_task);require_coverage(checked_task);require_conflicts(checked_task)
@@ -1973,12 +2018,16 @@ async def import_task(item_id: str, payload: Revision):
             if digest(parse(preserved_content,checked_task['app_type']))!=checked_task['dsl_overlay']['digest']:raise ValueError('构建文件与已确认合并值不一致，请重新核对，不能导入未确认修改。')
         except (ValueError,OSError) as exc:raise HTTPException(422,str(exc)) from exc
     async def operation(task, env):
-        admitted_generation=task.get('pause_generation',0);admitted_paused=task.get('status')=='paused'
+        admitted_id=task.get('id');admitted_generation=task.get('pause_generation',0);admitted_paused=task.get('status')=='paused';guard_state={'write_dispatched':False}
         if task.get('dsl_reference'):
             reference=store.get('dsl_reference',task['dsl_reference']['id'])
             if reference and reference['source']=='dify_draft':
                 from .dsl_roundtrip import parse,digest
-                try:latest=parse(await DifyClient(env,store).export_dsl(reference['source_app_id']),task['app_type'])
+                try:
+                    source_client=_import_guarded_client(env,_import_dispatch_guard(item_id,admitted_id,admitted_generation,admitted_paused,guard_state,write=False))
+                    latest=parse(await source_client.export_dsl(reference['source_app_id']),task['app_type'])
+                except _ImportDispatchPaused as exc:
+                    raise _import_paused_error(exc) from None
                 except (DifyError,ValueError) as exc:raise DifyError('导入前无法核对源 Dify 编辑草稿；本次未创建应用，请重新读取并检查来源。') from exc
                 if digest(latest)!=digest(reference['current']):raise DifyError('源 Dify 编辑草稿又有变化，本次未创建应用；请重新读取、分析并确认保留方案。')
         content=preserved_content if preserved_content is not None else artifact_text(task)
@@ -1990,7 +2039,11 @@ async def import_task(item_id: str, payload: Revision):
             current=get_task(item_id)
             if current.get('pause_generation',0)!=admitted_generation or (current.get('status')=='paused' and not admitted_paused):
                 raise DifyError('本已开始的导入在核对来源期间任务被暂停或状态代际变化；本次未创建应用，草稿、修订、原运行记录与已确认来源保留，恢复后须主动重试。',code='import_paused_before_dispatch',outcome_unknown=False)
-        result = await DifyClient(env, store).import_new(content, name)
+        write_client=_import_guarded_client(env,_import_dispatch_guard(item_id,admitted_id,admitted_generation,admitted_paused,guard_state,write=True))
+        try:
+            result = await write_client.import_new(content, name)
+        except _ImportDispatchPaused as exc:
+            raise _import_paused_error(exc) from None
         receipt_error = DifyError('Dify 导入回执结构或App标识无法核对，结果可能未知；未采用App绑定，请先核对实例，不能直接重复创建。', code='import_response_invalid', outcome_unknown=True)
         if not isinstance(result, dict) or not isinstance(result.get('status'), str):
             raise receipt_error
