@@ -90,6 +90,7 @@ export default function RetrievalSplitPanel({taskId,revision,appType,text,disabl
    {preview.consumerTemplate!==null&&<>
     <p>下游 template-transform 原模板（保留不变）：</p>
     <pre>{preview.consumerTemplate}</pre>
+    {preview.consumerTrim&&<p>下游仍保留 trim，会处理有结果与无命中两支：无命中固定回复也会经过 trim。为使空回复保持原文，固定回复首尾不能带空白（含全角空格、BOM 等）；本面板不会隐式 trim。</p>}
    </>}
    <p>影响与限制：仅替换原连接的两条普通边和下游节点的该处唯一引用，新增 4 个节点；不改回答提示（LLM 配置与提示保持原样）、既有代码、下游其它配置或其他分支。未改回答提示，有检索片段但证据不足时的回复文案仍需你另行核对；空结果按代码检查检索结果列表是否非空，非列表会抛错，不会当作无命中。</p>
    {preview.warnings.map((warning,index)=><p key={index} className="callout amber" role="alert">{warning}</p>)}
@@ -117,7 +118,11 @@ export default function RetrievalSplitPanel({taskId,revision,appType,text,disabl
     <b>原连接与节点</b>
     <p><code>{edgeText(candidate.oldEdges[0])}</code>；<code>{edgeText(candidate.oldEdges[1])}</code></p>
     <p>知识检索：{panelIdentifier(candidate.source)} · {panelIdentifier(candidate.sourceTitle)}；回答 LLM：{panelIdentifier(candidate.llm)} · {panelIdentifier(candidate.llmTitle)}；下游：{panelIdentifier(candidate.consumer)} · {panelIdentifier(candidate.consumerTitle)}（{candidate.consumerType}）</p>
-    {candidate.consumerType==='template-transform'&&candidate.consumerTemplate!==null&&<p className="callout amber">下游是 template-transform，原模板为 <code>{candidate.consumerTemplate}</code>。写回后它仍会处理空结果回复（无命中固定回复也会经过它），本面板仅支持简单原样转发模板，请核对原模板。</p>}
+    {candidate.consumerType==='template-transform'&&candidate.consumerTemplate!==null&&<p className="callout amber">
+     {candidate.consumerTrim
+      ?<>下游是 template-transform，原模板为 <code>{candidate.consumerTemplate}</code>。写回后下游仍保留 trim，会处理有结果与无命中两支（无命中固定回复也会经过 trim）。为使空回复保持原文，固定回复首尾不能带空白（含全角空格、BOM 等会被 Python str.strip()/JS trim 去除的空白）；本面板不会隐式 trim，请手工核对。</>
+      :<>下游是 template-transform，原模板为 <code>{candidate.consumerTemplate}</code>。写回后它仍会处理空结果回复（无命中固定回复也会经过它），本面板仅支持简单原样转发或严格单次 trim 模板，请核对原模板。</>}
+    </p>}
     <label className="field"><span>固定回复（纯文本，1—500 字，禁控制字符及模板/表达式注入）</span>
      <textarea aria-label="空检索固定回复" rows={3} value={active.reply} disabled={disabled} placeholder="输入无检索结果时的固定回复" onChange={e=>editReply(e.target.value)}/>
     </label>

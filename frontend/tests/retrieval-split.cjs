@@ -484,4 +484,66 @@ check(()=>{
  assert.equal(c.ok,false);assert.equal(c.limited,true);assert.match(c.error,/2000/);
 });
 
+check(()=>{
+ const trimGraph=(tpl,name='msg')=>baseGraph(template('tpl','reply',{name,tpl}));
+ for(const tpl of ['{{msg|trim}}','{{ msg | trim }}','{{\tmsg\t|\ttrim\t}}']){
+  const g=trimGraph(tpl);
+  const a=analyze(g);assert.equal(a.ok,true,tpl);assert.equal(a.candidates.length,1,tpl);
+  const c=a.candidates[0];
+  assert.equal(c.consumerType,'template-transform');
+  assert.equal(c.consumerTemplate,tpl);
+  assert.equal(c.consumerTrim,true);
+  const r=plan(g,c.key,'未找到资料');
+  assert.equal(r.ok,true,tpl);
+  assert.equal(r.consumerTemplate,tpl);
+  assert.equal(r.consumerTrim,true);
+  assert.ok(r.warnings.length>0);
+  assert.match(r.warnings[0],/trim/);
+  assert.match(r.warnings[0],/两支/);
+  assert.match(r.warnings[0],/首尾/);
+  const parsed=JSON.parse(r.text);
+  assert.deepEqual(nodeById(parsed,'tpl').config,{template:tpl,variables:[{variable:'msg',value_selector:['rs_merge','output']}]});
+ }
+ const internal=trimGraph('{{ msg | trim }}');
+ const ir=plan(internal,'retrieve','前\u3000后 中间空白');
+ assert.equal(ir.ok,true);
+ assert.equal(nodeById(JSON.parse(ir.text),'rs_nohit').config.template,'前\u3000后 中间空白');
+ const badTemplates=[
+  ' {{ msg | trim }}','{{ msg | trim }} ','\n{{ msg | trim }}','{{ msg | trim }}\n',
+  '{{ msg | trim }}{{ msg | trim }}','{{ msg | trim }}{{ msg }}','前缀{{ msg | trim }}',
+  '{{ msg | trim() }}','{{ msg | trim(1) }}','{{ msg | upper }}','{{ msg | trim | upper }}',
+  '{{ msg | lower }}','{% if msg %}{{ msg | trim }}{% endif %}','{{ msg | TRIM }}',
+  '{{\nmsg | trim\n}}','{{ msg | trim -}}','{{ msg || trim }}','{{ other | trim }}','{{ text | trim }}',
+ ];
+ for(const tpl of badTemplates){
+  const g=trimGraph(tpl);
+  const a=analyze(g);
+  assert.equal(a.ok,true,tpl);assert.equal(a.candidates.length,0,tpl);
+  assert.ok(a.blocked.length>0,tpl);assert.match(a.blocked[0].error,/简单原样转发/,tpl);
+  assert.equal(plan(g,'retrieve','x').ok,false,tpl);
+ }
+ const g=trimGraph('{{ msg | trim }}');
+ const badReplies=[
+  ' 未命中','未命中 ','\u3000未命中','未命中\u3000','\u0085未命中','未命中\u0085',
+  '\ufeff未命中','未命中\ufeff','\u00a0未命中','未命中\u00a0','\u1680未命中',
+  '\u2000未命中','\u200a未命中','\u2028未命中','\u2029未命中','\u202f未命中','\u205f未命中','\u001c未命中',
+ ];
+ for(const reply of badReplies){
+  const r=plan(g,'retrieve',reply);
+  assert.equal(r.ok,false,JSON.stringify(reply));
+  assert.match(r.error,/空白/,JSON.stringify(reply));
+  assert.equal('text' in r,false);
+ }
+ const pt=baseGraph(template('tpl','reply'));
+ const pr=plan(pt,'retrieve','\u3000保留 首尾\u3000');
+ assert.equal(pr.ok,true);
+ assert.equal(nodeById(JSON.parse(pr.text),'rs_nohit').config.template,'\u3000保留 首尾\u3000');
+ const outside=baseGraph(template('tpl','reply',{tpl:' {{ text }} '}));
+ assert.equal(analyze(outside).candidates.length,0);
+ assert.match(analyze(outside).blocked[0].error,/简单原样转发/);
+ const pure=baseGraph(template('tpl','reply',{tpl:'{{\ttext\t}}'}));
+ assert.equal(analyze(pure).candidates.length,1);
+ assert.equal(analyze(pure).candidates[0].consumerTrim,false);
+});
+
 console.log(JSON.stringify({passed,failed:0}));

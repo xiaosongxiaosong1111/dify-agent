@@ -24,6 +24,7 @@ export type RetrievalSplitCandidate={
  consumerType:RetrievalSplitConsumerType;
  oldEdges:[RetrievalSplitEdge,RetrievalSplitEdge];
  consumerTemplate:string|null;
+ consumerTrim:boolean;
 };
 export type RetrievalSplitBlocked={source:string;error:string};
 export type RetrievalSplitAnalysis={
@@ -39,7 +40,7 @@ export type RetrievalSplitPlanResult=
   oldEdges:[RetrievalSplitEdge,RetrievalSplitEdge];
   newEdges:RetrievalSplitEdge[];
   addedNodes:{id:string;type:string}[];
-  reply:string;consumerTemplate:string|null;warnings:string[];
+  reply:string;consumerTemplate:string|null;consumerTrim:boolean;warnings:string[];
  }
  |{ok:false;error:string};
 
@@ -204,22 +205,29 @@ function buildContext(text:string,appType:unknown):BuildResult{
  return {ok:true,ctx:{text,parsed,nodes,order,edges,outgoing,incoming,exitHandles}};
 }
 
+type TemplateTransformKind='passthrough'|'trim';
+function templateTransformKind(name:string,template:string):TemplateTransformKind|null{
+ const escaped=escapeRegExp(name);
+ if(new RegExp('^\\{\\{[ \\t]*'+escaped+'[ \\t]*\\}\\}$').test(template))return 'passthrough';
+ if(new RegExp('^\\{\\{[ \\t]*'+escaped+'[ \\t]*\\|[ \\t]*trim[ \\t]*\\}\\}$').test(template))return 'trim';
+ return null;
+}
 type ConsumerCheck=
- |{ok:true;type:RetrievalSplitConsumerType;template:string|null}
+ |{ok:true;type:RetrievalSplitConsumerType;template:string|null;trim:boolean}
  |{ok:false;error:string};
 function validateConsumer(L:string,C:string,node:NodeInfo):ConsumerCheck{
  const config=node.raw.config;
  if(!isObject(config))return {ok:false,error:`下游节点 ${C} 缺少有效 config。`};
  if(node.type==='answer'){
   if(typeof config.answer!=='string'||config.answer!==`{{#${L}.text#}}`)return {ok:false,error:`answer 节点 ${C} 的 answer 必须严格为 {{#${L}.text#}}，不能安全自动改写。`};
-  return {ok:true,type:'answer',template:null};
+  return {ok:true,type:'answer',template:null,trim:false};
  }
  if(node.type==='end'){
   const outputs=config.outputs;
   if(!Array.isArray(outputs)||outputs.length!==1)return {ok:false,error:`end 节点 ${C} 必须只有一个输出。`};
   const output=outputs[0];
   if(!isObject(output)||!selectorEquals(output.value_selector,L,'text'))return {ok:false,error:`end 节点 ${C} 的唯一输出 value_selector 必须严格为 [${L}, "text"]。`};
-  return {ok:true,type:'end',template:null};
+  return {ok:true,type:'end',template:null,trim:false};
  }
  if(node.type==='template-transform'){
   const variables=config.variables;
@@ -230,11 +238,11 @@ function validateConsumer(L:string,C:string,node:NodeInfo):ConsumerCheck{
   if(typeof name!=='string'||!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))return {ok:false,error:`template-transform 节点 ${C} 的变量名不是简单标识符，不能安全保留原模板。`};
   const template=config.template;
   if(typeof template!=='string')return {ok:false,error:`template-transform 节点 ${C} 缺少文字模板。`};
-  const passThrough=new RegExp('^[ \\t]*\\{\\{[ \\t]*'+escapeRegExp(name)+'[ \\t]*\\}\\}[ \\t]*$');
-  if(!passThrough.test(template))return {ok:false,error:`template-transform 节点 ${C} 的模板不是简单原样转发（仅允许 {{ ${name} }} 形式），请手工核查。`};
-  return {ok:true,type:'template-transform',template};
+  const kind=templateTransformKind(name,template);
+  if(!kind)return {ok:false,error:`template-transform 节点 ${C} 的模板不是简单原样转发或严格单次 trim（仅允许 {{ ${name} }} 或 {{ ${name} | trim }}，花括号外不得有任何文字或空白），请手工核查。`};
+  return {ok:true,type:'template-transform',template,trim:kind==='trim'};
  }
- return {ok:false,error:`下游节点 ${C} 类型为 ${node.type}，仅支持 answer、end 或简单原样转发的 template-transform。`};
+ return {ok:false,error:`下游节点 ${C} 类型为 ${node.type}，仅支持 answer、end 或简单原样转发/严格单次 trim 的 template-transform。`};
 }
 
 const isIdChar=(char:string)=>/[A-Za-z0-9_-]/.test(char);
@@ -346,6 +354,7 @@ function collectCandidates(ctx:Context):{candidates:RetrievalSplitCandidate[];bl
     {source:L,source_handle:e2.handle,target:C},
    ],
    consumerTemplate:consumer.type==='template-transform'?consumer.template:null,
+   consumerTrim:consumer.trim,
   });
  }
  return {candidates,blocked};
@@ -377,6 +386,18 @@ function hasLoneSurrogate(value:string):boolean{
   if(code>=0xdc00&&code<=0xdfff)return true;
  }
  return false;
+}
+
+function hasStrippedEdgeWhitespace(reply:string):boolean{
+ const chars=Array.from(reply);
+ if(chars.length===0)return false;
+ const isWhitespace=(char:string)=>{
+  const cp=char.codePointAt(0)!;
+  return (cp>=0x0009&&cp<=0x000d)||(cp>=0x001c&&cp<=0x001f)||cp===0x0020||cp===0x0085
+   ||cp===0x00a0||cp===0x1680||(cp>=0x2000&&cp<=0x200a)||cp===0x2028||cp===0x2029
+   ||cp===0x202f||cp===0x205f||cp===0x3000||cp===0xfeff;
+ };
+ return isWhitespace(chars[0])||isWhitespace(chars[chars.length-1]);
 }
 
 function validateReply(reply:string):string|null{
@@ -465,8 +486,6 @@ export function planRetrievalSplit(text:string,choice:RetrievalSplitChoice|null|
  if(!isObject(choice))return fail('空检索分流参数不完整或无效。');
  const appType=choice.appType,source=choice.source,reply=choice.reply;
  if(typeof appType!=='string'||!appType||typeof source!=='string'||!source||typeof reply!=='string')return fail('空检索分流参数不完整或无效。');
- const replyError=validateReply(reply);
- if(replyError)return fail(replyError);
  const built=buildContext(text,appType);
  if(!built.ok)return fail(built.error);
  const ctx=built.ctx;
@@ -476,6 +495,9 @@ export function planRetrievalSplit(text:string,choice:RetrievalSplitChoice|null|
   const blocked=collected.blocked.find(item=>item.source===source);
   return fail(blocked?blocked.error:'所选知识检索分支不存在或不满足安全分流条件，可能已变化。');
  }
+ if(candidate.consumerTrim&&hasStrippedEdgeWhitespace(reply))return fail('下游 template-transform 模板含 trim，会去除首尾空白；固定回复首尾不能包含会被 Python str.strip()/JS trim 去除的空白（如全角空格、BOM 等），否则空结果原文会被改变。请手工确认，本面板不会隐式 trim。');
+ const replyError=validateReply(reply);
+ if(replyError)return fail(replyError);
  const edge1=(ctx.outgoing.get(candidate.source)??[]).find(edge=>edge.target===candidate.llm);
  const edge2=(ctx.outgoing.get(candidate.llm)??[]).find(edge=>edge.target===candidate.consumer);
  const consumerNode=ctx.nodes.get(candidate.consumer)!;
@@ -636,13 +658,15 @@ export function planRetrievalSplit(text:string,choice:RetrievalSplitChoice|null|
   return fail('修改后校验失败，未修改草稿。');
  }
  const warnings=candidate.consumerType==='template-transform'
-  ?[`原模板仍会处理空结果回复：无命中固定回复会进入 template-transform ${candidate.consumer} 并按其原模板处理；这里只允许简单原样转发模板，请人工核对。`]
+  ?[candidate.consumerTrim
+    ?`下游 template-transform ${candidate.consumer} 的原模板 ${candidate.consumerTemplate} 保留不变，trim 仍会处理有结果与无命中两支：无命中固定回复也会经过 trim。为使空回复保持原文，固定回复首尾不能带空白（含全角空格、BOM 等）；本面板不会隐式 trim，请人工核对。`
+    :`原模板仍会处理空结果回复：无命中固定回复会进入 template-transform ${candidate.consumer} 并按其原模板处理；这里只允许简单原样转发或严格单次 trim 模板，请人工核对。`]
   :[];
  return {
   ok:true,text:newText,key:candidate.key,
   source:candidate.source,llm:candidate.llm,consumer:candidate.consumer,consumerType:candidate.consumerType,
   oldEdges:candidate.oldEdges,newEdges,
   addedNodes:addedNodes.map(node=>({id:node.id,type:node.type})),
-  reply,consumerTemplate:candidate.consumerTemplate,warnings,
+  reply,consumerTemplate:candidate.consumerTemplate,consumerTrim:candidate.consumerTrim,warnings,
  };
 }
