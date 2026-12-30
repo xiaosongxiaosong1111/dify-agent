@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const ts=require('../node_modules/typescript');
 require.extensions['.ts']=(module,filename)=>module._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,filename);
-const {analyzeAggregationChains,planAggregationChain,MAX_AGGREGATION_CANDIDATES}=require('../src/aggregationChain.ts');
+const {analyzeAggregationChains,planAggregationChain,planAggregationCandidateReplace,MAX_AGGREGATION_CANDIDATES,MAX_AGGREGATION_REPLACEMENT_OPTIONS}=require('../src/aggregationChain.ts');
 const {MISSING_BRANCH_MAX_TEXT}=require('../src/missingBranch.ts');
 let passed=0;
 function check(fn){fn();passed++}
@@ -211,12 +211,26 @@ check(()=>{
  c=analyze(p).chains[0];
  assert.equal(c.actionable,false);
  assert.ok(c.reasons.some(reason=>/第 1 个候选.*sys\.query/.test(reason)));
- const a=analyze(p,'advanced-chat');
- c=a.chains[0];
+ const mixed=analyze(p,'advanced-chat');
+ c=mixed.chains[0];
+ assert.equal(c.actionable,false);
+ assert.ok(c.reasons.some(reason=>/第 1 个候选.*类型为 string.*boolean/.test(reason)));
+ assert.equal(plan(p,'A','B','advanced-chat').ok,false);
+ assert.ok(c.replacementEntries[0].options.some(option=>option.source==='A'&&option.field==='output'&&!option.alreadyConnected));
+ assert.ok(c.replacementEntries[0].options.some(option=>option.source==='c1'&&option.field==='output'&&option.alreadyConnected));
+ p=baseState();
+ nodeOf(p,'A').config.output_type='string';
+ nodeOf(p,'B').config.output_type='string';
+ nodeOf(p,'c1').config.outputs.output.type='string';
+ nodeOf(p,'c2').config.outputs.output.type='string';
+ nodeOf(p,'B').config.variables=[['sys','query'],['c1','output'],['c2','output']];
+ const chat=analyze(p,'advanced-chat');
+ c=chat.chains[0];
  assert.equal(c.actionable,true);
  assert.equal(c.orphanCandidates[0].label,'sys.query');
  assert.equal(c.orphanCandidates[0].kind,'sys');
  assert.equal(plan(p,'A','B','advanced-chat').ok,true);
+ assert.equal(analyze(p).chains[0].actionable,false);
 });
 
 check(()=>{
@@ -266,8 +280,8 @@ check(()=>{
   '  "nodes": [',
   '    {"id": "start", "type": "start", "config": {}},',
   '    {"id": "gate", "type": "if-else", "title": "条件\\"一", "config": {"cases": [{"case_id": "yes"}, {"case_id": "no"}]}},',
-  '    {"id": "c1", "type": "code", "config": {}},',
-  '    {"id": "c2", "type": "code", "config": {}},',
+  '    {"id": "c1", "type": "code", "config": {"outputs": {"output": {"type": "boolean"}}}},',
+  '    {"id": "c2", "type": "code", "config": {"outputs": {"output": {"type": "boolean"}}}},',
   '    {"id": "A", "type": "variable-aggregator", "title": "聚合\\nA", "config": {"variables": [["c1", "output"], ["c2", "output"]], "output_type": "boolean", "selection_mode": "first_available"}},',
   '    {"id": "B", "type": "variable-aggregator", "title": "无入边\\u805A\\u5408", "config": {"variables": [["c1", "output"], ["c2", "output"]], "output_type": "boolean", "selection_mode": "first_available"}},',
   '    {"id": "C", "type": "assigner", "title": "读取B", "config": {"items": [{"variable_selector": ["B", "output"]}]}},',
@@ -328,13 +342,311 @@ check(()=>{
 });
 
 check(()=>{
+ let p=baseState();nodeOf(p,'B').config.variables=[['side','output'],['c1','output'],['c2','output']];
+ p.nodes.push(code('side'));p.edges.push(edge('gate','side','extra'));p.edges.push(edge('side','answer'));
+ let c=analyze(p).chains[0];
+ assert.equal(c.actionable,false);
+ assert.ok(c.reasons.some(reason=>/第 1 个候选.*上游/.test(reason)));
+ assert.equal(c.reasons.some(reason=>/不经过任何 B 候选生产者/.test(reason)),false);
+ assert.equal(c.replacementEntries[0].options.some(option=>option.source==='side'),false);
+ assert.ok(c.replacementEntries[0].options.some(option=>option.source==='c1'&&option.field==='output'&&option.alreadyConnected));
+});
+
+check(()=>{
+ let p=baseState();nodeOf(p,'B').config.variables=[['c1','missing'],['c2','output']];
+ let c=analyze(p).chains[0];
+ assert.equal(c.actionable,false);
+ assert.ok(c.reasons.some(reason=>/第 1 个候选.*不存在的输出变量/.test(reason)));
+ assert.deepEqual(c.orphanCandidates,[]);
+ assert.equal(plan(p,'A','B').ok,false);
+ assert.equal(c.replacementEntries.length,1);
+ assert.equal(c.replacementEntries[0].index,1);
+ assert.equal(c.replacementEntries[0].currentLabel,'c1.missing');
+ const options=c.replacementEntries[0].options;
+ assert.ok(options.some(option=>option.source==='c1'&&option.field==='output'&&!option.alreadyConnected));
+ assert.ok(options.some(option=>option.source==='c2'&&option.field==='output'&&option.alreadyConnected));
+ assert.equal(options.some(option=>option.source==='B'||option.source==='C'),false);
+ const replaced=planAggregationCandidateReplace(text(p),{source:'A',orphan:'B',index:1,selector:['c1','output']});
+ assert.equal(replaced.ok,true);
+ assert.equal(replaced.preview.actionable,true);
+ const parsed=JSON.parse(replaced.text);
+ assert.deepEqual(parsed.nodes.find(node=>node.id==='B').config.variables,[['c1','output'],['c2','output']]);
+ assert.deepEqual(parsed.edges,p.edges);
+ assert.deepEqual(parsed.nodes,p.nodes.map(node=>node.id==='B'?{...node,config:{...node.config,variables:[['c1','output'],['c2','output']]}}:node));
+ assert.match(planAggregationCandidateReplace(text(p),{source:'A',orphan:'B',index:2,selector:['c1','output']}).error,/未失效|不在可替换/);
+ assert.equal(planAggregationCandidateReplace(text(p),{source:'A',orphan:'B',index:1,selector:['c2','output']}).ok,false);
+ assert.match(planAggregationCandidateReplace(text(p),{source:'A',orphan:'B',index:0,selector:['c1','output']}).error,/超出范围/);
+ assert.match(planAggregationCandidateReplace(text(p),{source:'A',orphan:'B',index:3,selector:['c1','output']}).error,/超出范围/);
+ assert.match(planAggregationCandidateReplace(text(p),{source:'A',orphan:'B',index:13,selector:['c1','output']}).error,/超出范围/);
+ assert.match(planAggregationCandidateReplace(text(p),{source:'A',orphan:'B',index:1,selector:['c1']}).error,/参数不完整/);
+ const stale=JSON.parse(text(p));
+ stale.nodes.find(node=>node.id==='c1').config.outputs={other:{type:'boolean'}};
+ assert.equal(planAggregationCandidateReplace(text(stale),{source:'A',orphan:'B',index:1,selector:['c1','output']}).ok,false);
+});
+
+check(()=>{
+ let p=baseState();nodeOf(p,'c1').config.outputs.output.type='number';
+ nodeOf(p,'B').config.variables=[['c1','output'],['c2','output']];
+ let c=analyze(p).chains[0];
+ assert.equal(c.actionable,false);
+ assert.ok(c.reasons.some(reason=>/第 1 个候选.*number.*boolean/.test(reason)));
+ assert.equal(c.replacementEntries[0].options.some(option=>option.source==='c1'&&option.field==='output'),false);
+
+ p=baseState();p.nodes[2]={id:'c1',type:'llm',title:'模型',config:{structured_output:{schema:{},description:'MARKER'}}};
+ nodeOf(p,'B').config.variables=[['c1','structured_output'],['c2','output']];
+ c=analyze(p).chains[0];
+ assert.equal(c.actionable,false);
+ assert.ok(c.reasons.some(reason=>/第 1 个候选.*类型无法确认/.test(reason)&&/手工/.test(reason)));
+ assert.equal(c.reasons.join(' ').includes('MARKER'),false);
+ assert.equal(c.replacementEntries[0].options.some(option=>option.source==='c1'),false);
+
+ p=baseState();nodeOf(p,'start').config.variables=[{variable:'q',type:'text-input'}];
+ nodeOf(p,'A').config.output_type='string';nodeOf(p,'B').config.output_type='string';
+ nodeOf(p,'c1').config.outputs.output.type='string';nodeOf(p,'c2').config.outputs.output.type='string';
+ nodeOf(p,'B').config.variables=[['start','q'],['c2','output']];
+ c=analyze(p).chains[0];
+ assert.equal(c.actionable,true);
+ assert.ok(c.orphanCandidates.some(candidate=>candidate.node==='start'&&candidate.field==='q'));
+ assert.equal(plan(p,'A','B').ok,true);
+
+ p=baseState();nodeOf(p,'start').config.variables=[{variable:'q',type:'unknown-kind'}];
+ nodeOf(p,'B').config.variables=[['start','q'],['c2','output']];
+ c=analyze(p).chains[0];
+ assert.ok(c.reasons.some(reason=>/第 1 个候选.*类型无法确认/.test(reason)));
+
+ p=baseState();
+ nodeOf(p,'c1').config.outputs={output:{type:'boolean',description:'MARKER'},'__secret':{type:'boolean'},'bad field':{type:'boolean'},alt:{type:'boolean'}};
+ nodeOf(p,'B').config.variables=[['c1','missing'],['c2','output']];
+ c=analyze(p).chains[0];
+ const entry=c.replacementEntries[0];
+ const encoded=JSON.stringify(entry.options);
+ assert.equal(encoded.includes('MARKER'),false);
+ assert.equal(encoded.includes('__secret'),false);
+ assert.equal(encoded.includes('bad field'),false);
+ assert.ok(entry.options.some(option=>option.source==='c1'&&option.field==='output'&&!option.alreadyConnected));
+ assert.ok(entry.options.some(option=>option.source==='c2'&&option.field==='output'&&option.alreadyConnected));
+ assert.equal(planAggregationCandidateReplace(text(p),{source:'A',orphan:'B',index:1,selector:['c1','__secret']}).ok,false);
+ assert.equal(planAggregationCandidateReplace(text(p),{source:'A',orphan:'B',index:1,selector:['c2','output']}).ok,false);
+
+ p=baseState();nodeOf(p,'B').config.output_type='file';nodeOf(p,'B').config.variables=[['c1','output']];
+ c=analyze(p).chains[0];
+ assert.equal(c.actionable,false);
+ assert.ok(c.reasons.some(reason=>/输出类型未明确或不受支持/.test(reason)));
+ assert.deepEqual(c.replacementEntries[0].options,[]);
+ assert.match(c.replacementEntries[0].note,/输出类型/);
+
+ p=baseState();nodeOf(p,'B').config.output_type='object';nodeOf(p,'B').config.variables=[['c1','output']];
+ c=analyze(p).chains[0];
+ assert.equal(c.actionable,false);
+ assert.deepEqual(c.replacementEntries[0].options,[]);
+ assert.match(c.replacementEntries[0].note,/没有未接入|没有可替换|没有.*可选/);
+ assert.equal(planAggregationCandidateReplace(text(p),{source:'A',orphan:'B',index:1,selector:['c1','output']}).ok,false);
+
+ p=baseState();p.nodes[2]={id:'c1',type:'http-request',config:{}};
+ nodeOf(p,'B').config.variables=[['c1','files'],['c2','output']];
+ c=analyze(p).chains[0];
+ assert.ok(c.reasons.some(reason=>/第 1 个候选.*array\[file\].*boolean/.test(reason)));
+
+ p=baseState();p.nodes[2]={id:'c1',type:'custom-node',config:{outputs:{output:{type:'boolean'}}}};
+ nodeOf(p,'B').config.variables=[['c1','output'],['c2','output']];
+ c=analyze(p).chains[0];
+ assert.equal(c.actionable,false);
+
+ p=baseState();p.nodes[2]={id:'c1',type:'template-transform',config:{}};
+ nodeOf(p,'A').config.output_type='string';nodeOf(p,'B').config.output_type='string';
+ nodeOf(p,'c2').config.outputs.output.type='string';
+ nodeOf(p,'B').config.variables=[['c1','output'],['c2','output']];
+ c=analyze(p).chains[0];
+ assert.equal(c.actionable,true);
+ assert.equal(plan(p,'A','B').ok,true);
+
+ p=baseState();p.nodes[2]={id:'c1',type:'knowledge-retrieval',config:{}};
+ nodeOf(p,'A').config.output_type='object';nodeOf(p,'B').config.output_type='object';
+ nodeOf(p,'A').config.variables=[['c1','result'],['c2','output']];
+ nodeOf(p,'c2').config.outputs.output.type='object';
+ nodeOf(p,'B').config.variables=[['c1','result'],['c2','output']];
+ c=analyze(p).chains[0];
+ assert.equal(c.actionable,false);
+ assert.ok(c.reasons.some(reason=>/第 1 个候选.*array\[object\].*object/.test(reason)));
+ assert.equal(plan(p,'A','B').ok,false);
+
+ p=baseState();p.nodes[2]={id:'c1',type:'knowledge-retrieval',config:{}};
+ nodeOf(p,'A').config.output_type='array[object]';nodeOf(p,'B').config.output_type='array[object]';
+ nodeOf(p,'A').config.variables=[['c1','result'],['c2','output']];
+ nodeOf(p,'c2').config.outputs.output.type='array[object]';
+ nodeOf(p,'B').config.variables=[['c1','result'],['c2','output']];
+ c=analyze(p).chains[0];
+ assert.equal(c.actionable,true);
+ assert.ok(c.orphanCandidates.some(candidate=>candidate.node==='c1'&&candidate.field==='result'));
+ assert.equal(plan(p,'A','B').ok,true);
+});
+
+check(()=>{
+ let p=baseState();
+ nodeOf(p,'start').config.variables=[{variable:'q',type:'text-input'},{variable:'q',type:'number'}];
+ nodeOf(p,'A').config.output_type='string';nodeOf(p,'B').config.output_type='string';
+ nodeOf(p,'c1').config.outputs.output.type='string';nodeOf(p,'c2').config.outputs.output.type='string';
+ nodeOf(p,'B').config.variables=[['start','q'],['c2','output']];
+ let c=analyze(p).chains[0];
+ assert.equal(c.actionable,false);
+ assert.ok(c.reasons.some(reason=>/第 1 个候选.*类型无法确认/.test(reason)));
+ assert.equal(c.replacementEntries[0].options.some(option=>option.source==='start'&&option.field==='q'),false);
+
+ p=baseState();
+ nodeOf(p,'start').config.variables=[{variable:'q'}];
+ nodeOf(p,'A').config.output_type='string';nodeOf(p,'B').config.output_type='string';
+ nodeOf(p,'c1').config.outputs.output.type='string';nodeOf(p,'c2').config.outputs.output.type='string';
+ nodeOf(p,'B').config.variables=[['start','q'],['c2','output']];
+ c=analyze(p).chains[0];
+ assert.equal(c.actionable,true);
+
+ p=baseState();
+ nodeOf(p,'start').config.variables=[{variable:'q',type:null}];
+ nodeOf(p,'A').config.output_type='string';nodeOf(p,'B').config.output_type='string';
+ nodeOf(p,'c1').config.outputs.output.type='string';nodeOf(p,'c2').config.outputs.output.type='string';
+ nodeOf(p,'B').config.variables=[['start','q'],['c2','output']];
+ c=analyze(p).chains[0];
+ assert.equal(c.actionable,false);
+ assert.ok(c.reasons.some(reason=>/第 1 个候选.*类型无法确认/.test(reason)));
+
+ p=baseState();nodeOf(p,'start').config.variables=[{variable:'f',type:'file'}];
+ nodeOf(p,'B').config.variables=[['start','f'],['c2','output']];
+ c=analyze(p).chains[0];
+ assert.ok(c.reasons.some(reason=>/第 1 个候选.*类型为 file.*boolean/.test(reason)));
+
+ const badType='BADTYPE_'.repeat(30)+'MARKER';
+ p=baseState();nodeOf(p,'c1').config.outputs.output.type=badType;
+ nodeOf(p,'B').config.variables=[['c1','output'],['c2','output']];
+ c=analyze(p).chains[0];
+ assert.equal(c.actionable,false);
+ assert.ok(c.reasons.some(reason=>/第 1 个候选.*类型无法确认/.test(reason)));
+ let joinedBad=c.reasons.join(' ')+JSON.stringify(c.replacementEntries);
+ assert.equal(joinedBad.includes('BADTYPE_'),false);
+ assert.equal(joinedBad.includes('MARKER'),false);
+
+ p=baseState();nodeOf(p,'A').config.output_type=badType;
+ nodeOf(p,'B').config.variables=[['A','output'],['c2','output']];
+ c=analyze(p).chains[0];
+ assert.equal(c.actionable,false);
+ assert.ok(c.reasons.some(reason=>/第 1 个候选.*类型无法确认/.test(reason)));
+ joinedBad=c.reasons.join(' ')+JSON.stringify(c.replacementEntries);
+ assert.equal(joinedBad.includes('BADTYPE_'),false);
+ assert.equal(joinedBad.includes('MARKER'),false);
+
+ p=baseState();
+ nodeOf(p,'c1').config.outputs={output:{type:'boolean'},'__secret':{type:'boolean'}};
+ nodeOf(p,'B').config.variables=[['c1','__secret'],['c2','output']];
+ c=analyze(p).chains[0];
+ assert.equal(c.actionable,false);
+ assert.ok(c.reasons.some(reason=>/第 1 个候选.*不存在/.test(reason)));
+ assert.equal(c.replacementEntries[0].options.some(option=>option.field==='__secret'),false);
+
+ p=baseState();
+ nodeOf(p,'B').config.variables=[['c1','missing1'],['c1','missing2']];
+ const before=analyze(p).chains[0];
+ assert.equal(before.replacementEntries.length,2);
+ const r=planAggregationCandidateReplace(text(p),{source:'A',orphan:'B',index:1,selector:['c1','output']});
+ assert.equal(r.ok,true);
+ assert.deepEqual(r.preview.replacementEntries.map(item=>item.index),[2]);
+ assert.equal(r.preview.actionable,false);
+});
+
+check(()=>{
+ const p=baseState();
+ const outputs={};
+ for(let i=0;i<25;i++)outputs['f'+i]={type:'boolean'};
+ nodeOf(p,'c1').config.outputs=outputs;
+ p.nodes.push(code('side'));p.edges.push(edge('gate','side','extra'));p.edges.push(edge('side','answer'));
+ nodeOf(p,'B').config.variables=[['c1','missing'],['c2','output']];
+ const c=analyze(p).chains[0];
+ const entry=c.replacementEntries[0];
+ assert.equal(MAX_AGGREGATION_REPLACEMENT_OPTIONS,20);
+ assert.equal(entry.truncated,true);
+ assert.equal(entry.options.length,MAX_AGGREGATION_REPLACEMENT_OPTIONS);
+ assert.match(entry.note,/仅列出前 20 项/);
+ assert.equal(entry.options.some(option=>option.source==='side'),false);
+ const chosen=entry.options.find(option=>!option.alreadyConnected&&option.source==='c1');
+ assert.ok(chosen);
+ const r=planAggregationCandidateReplace(text(p),{source:'A',orphan:'B',index:1,selector:[chosen.source,chosen.field]});
+ assert.equal(r.ok,true);
+});
+
+check(()=>{
+ const raw=[
+  '{',
+  '  "schema_version": 1,',
+  '  "meta": {"note": "keep\\u4e2d\\"q"},',
+  '  "nodes": [',
+  '    {"id": "start", "type": "start", "config": {}},',
+  '    {"id": "gate", "type": "if-else", "title": "条件\\"一", "config": {"cases": [{"case_id": "yes"}, {"case_id": "no"}]}},',
+  '    {"id": "c1", "type": "code", "config": {"outputs": {"output": {"type": "boolean"}, "alt": {"type": "boolean"}}}},',
+  '    {"id": "c2", "type": "code", "config": {"outputs": {"output": {"type": "boolean"}}}},',
+  '    {"id": "A", "type": "variable-aggregator", "config": {"variables": [["c1", "output"], ["c2", "output"]], "output_type": "boolean", "selection_mode": "first_available"}},',
+  '    {"id": "B", "type": "variable-aggregator", "config": {"variables": [["\\u0063\\u0031", "missing"], ["c2", "output"]], "output_type": "boolean", "selection_mode": "first_available"}},',
+  '    {"id": "C", "type": "assigner", "config": {}},',
+  '    {"id": "end", "type": "end", "config": {}}',
+  '  ],',
+  '  "edges": [',
+  '    {"source": "start", "source_handle": "source", "target": "gate"},',
+  '    {"source": "gate", "source_handle": "yes", "target": "c1"},',
+  '    {"source": "gate", "source_handle": "no", "target": "c2"},',
+  '    {"source": "c1", "source_handle": "source", "target": "A"},',
+  '    {"source": "c2", "source_handle": "source", "target": "A"},',
+  '    {"source": "A", "source_handle": "source", "target": "C"},',
+  '    {"source": "B", "source_handle": "source", "target": "C"},',
+  '    {"source": "C", "source_handle": "source", "target": "end"}',
+  '  ],',
+  '  "extra": {"keep": true}',
+  '}',
+ ].join('\r\n');
+ const a=analyzeAggregationChains(raw);
+ assert.equal(a.ok,true);assert.equal(a.chains.length,1);
+ const c=a.chains[0];
+ assert.equal(c.actionable,false);
+ assert.equal(c.replacementEntries.length,1);
+ assert.equal(c.replacementEntries[0].index,1);
+ assert.equal(c.replacementEntries[0].currentLabel,'c1.missing');
+ assert.ok(c.replacementEntries[0].options.some(option=>option.source==='c1'&&option.field==='alt'&&!option.alreadyConnected));
+ assert.equal(planAggregationChain(raw,{source:'A',orphan:'B'}).ok,false);
+ const r=planAggregationCandidateReplace(raw,{source:'A',orphan:'B',index:1,selector:['c1','alt']});
+ assert.equal(r.ok,true);
+ const marker='["\\u0063\\u0031", "missing"]';
+ assert.ok(raw.includes('"\\u0063\\u0031"'));
+ assert.equal(raw.split(marker).length-1,1);
+ const expected=raw.replace(marker,'["c1","alt"]');
+ assert.equal(r.text,expected);
+ assert.equal(r.text.split('\r\n').length,raw.split('\r\n').length);
+ assert.ok(r.text.includes('"meta": {"note": "keep\\u4e2d\\"q"}'));
+ assert.ok(r.text.includes('"extra": {"keep": true}'));
+ assert.ok(r.text.includes('"title": "条件\\"一"'));
+ const parsed=JSON.parse(r.text),before=JSON.parse(raw);
+ assert.equal(r.preview.actionable,true);
+ assert.deepEqual(parsed.edges,before.edges);
+ assert.deepEqual(parsed.nodes.find(node=>node.id==='B').config.variables,[['c1','alt'],['c2','output']]);
+ assert.deepEqual(parsed.nodes.filter(node=>node.id!=='B'),before.nodes.filter(node=>node.id!=='B'));
+ assert.equal(planAggregationChain(r.text,{source:'A',orphan:'B'}).ok,true);
+ const stale=JSON.parse(r.text);
+ stale.nodes.find(node=>node.id==='B').config.output_type='object';
+ assert.equal(planAggregationCandidateReplace(text(stale),{source:'A',orphan:'B',index:1,selector:['c1','alt']}).ok,false);
+});
+
+check(()=>{
  const source=fs.readFileSync(path.join(__dirname,'../src/AggregationChainPanel.tsx'),'utf8');
  // Selector defaults to unselected, keys options by A+B, and resets on stamp changes.
  assert.ok(source.includes('请选择一个聚合串接'));
  assert.ok(source.includes("const keyOf=(candidate:{source:string;orphan:string})=>JSON.stringify([candidate.source,candidate.orphan])"));
  assert.ok(source.includes("value={active&&candidate?active.key:''}"));
- assert.ok(source.includes('useEffect(()=>{setSelection(null);setError(\'\')},[stamp])'));
+ assert.ok(source.includes('useEffect(()=>{setSelection(null);setRepair(null);setError(\'\')},[stamp])'));
+ assert.ok(source.includes('planAggregationCandidateReplace'));
+ assert.ok(source.includes('请选择替换字段（不自动填入）'));
+ assert.ok(source.includes('确认将聚合 B 第'));
+ assert.ok(source.includes('setSelection(null);setRepair(null);setError'));
  assert.ok(source.includes('analysis.chains.length===0'));
+ assert.ok(source.includes('不自动选择'));
+ assert.ok(source.includes('不强制一次修好所有错误'));
+ assert.ok(source.includes('替换该项到未保存草稿'));
+ const replaceIndex=source.indexOf('const replaceCandidate=');
+ assert.ok(replaceIndex>=0&&source.indexOf('onAdopt({taskId',replaceIndex)>replaceIndex);
  // Explicit confirmation is required before onAdopt; cancel/blocked paths never write.
  const adoptIndex=source.indexOf('const adopt=');
  const onAdoptIndex=source.indexOf('onAdopt({taskId',adoptIndex);
