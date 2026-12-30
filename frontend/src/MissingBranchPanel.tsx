@@ -1,9 +1,10 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {analyzeMissingBranches,panelIdentifier,planMissingEdge,type ExtractionRouteWarning,type MissingBranchCandidate,type MissingBranchDraft,type MissingBranchTarget,type MissingEdgeResult} from './missingBranch';
+import ClassifierRedirectPanel from './ClassifierRedirectPanel';
 type Props={taskId:string;revision:number;appType:string;text:string;disabled:boolean;onAdopt:(draft:MissingBranchDraft)=>boolean};
 type Choice={stamp:string;key:string;target:string};
 const keyOf=(candidate:{source:string;handle:string})=>JSON.stringify([candidate.source,candidate.handle]);
-export default function MissingBranchPanel({taskId,revision,appType,text,disabled,onAdopt}:Props){
+function MissingBranchPanelInner({taskId,revision,appType,text,disabled,onAdopt}:Props){
  const stamp=JSON.stringify([taskId,revision,appType,text,disabled]);
  const current=useRef(stamp);current.current=stamp;
  const [choice,setChoice]=useState<Choice|null>(null);
@@ -88,4 +89,7 @@ export default function MissingBranchPanel({taskId,revision,appType,text,disable
   })}
   {error&&<p role="alert" className="callout amber">{error}</p>}
  </section>;
+}
+export default function MissingBranchPanel(props:Props){
+ return <><MissingBranchPanelInner {...props}/><ClassifierRedirectPanel {...props}/></>;
 }
