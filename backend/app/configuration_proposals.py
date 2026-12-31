@@ -23,7 +23,13 @@ def context_stamp(h,task):
     return hash_value({'revision':task['revision'],'app_type':task['app_type'],'requirements':task['requirements'],'configuration':task['configuration'],'environment':env_stamp(h,task),'intake_token':intake_summary(task)['context_token'],'workflow_plan':task.get('workflow_plan'),'agent_plan':task.get('agent_plan'),'plan_stale':task.get('plan_stale'),'snapshot_id':(h.store.get('configuration_resources',task['id']) or {}).get('id')})
 
 def check_rules(cfg,rules):
-    values={'temperature':cfg['temperature'],'max_tokens':cfg['max_tokens'],**cfg.get('model_parameters',{})};known={r['name']:r for r in rules}
+    known={}
+    for rule in rules:
+        name=rule.get('name') if isinstance(rule,dict) else None
+        if not isinstance(name,str):raise ValueError('模型参数规则缺少有效名称。')
+        if name in known:raise ValueError('模型参数规则出现重复参数名，不能按顺序覆盖或推断实际规则。')
+        known[name]=rule
+    values={'temperature':cfg['temperature'],'max_tokens':cfg['max_tokens'],**cfg.get('model_parameters',{})}
     if not {'temperature','max_tokens'}<=set(known):raise ValueError('所选模型未声明 Temperature／Max tokens，当前编译器不能自动采用。')
     if set(values)-set(known):raise ValueError('扩展参数没有实际规则依据：'+'、'.join(sorted(set(values)-set(known))))
     for name,rule in known.items():
@@ -61,6 +67,21 @@ class ConfigurationManager:
         if not isinstance(rows,list):return False
         ids=[row.get('id') for row in rows if isinstance(row,dict) and isinstance(row.get('id'),str) and row.get('id')]
         if len(ids)!=len(rows) or len(set(ids))!=len(ids):return False
+        models=snap.get('models',[])
+        if not isinstance(models,list):return False
+        identities=set()
+        for row in models:
+            if not isinstance(row,dict) or not isinstance(row.get('provider'),str) or not isinstance(row.get('model'),str):return False
+            identity=(row['provider'],row['model'])
+            if identity in identities:return False
+            identities.add(identity)
+            rules=row.get('rules',[])
+            if not isinstance(rules,list):return False
+            names=[]
+            for rule in rules:
+                if not isinstance(rule,dict) or not isinstance(rule.get('name'),str):return False
+                names.append(rule['name'])
+            if len(names)!=len(set(names)):return False
         age=(datetime.now(timezone.utc)-datetime.fromisoformat(snap['observed_at'])).total_seconds()
         return 0<=age<=900
 
@@ -88,12 +109,23 @@ class ConfigurationManager:
                 if callable(set_dispatch_guard):set_dispatch_guard(guard)
                 try:
                     rows=models_metadata(await adapter.models('llm'),'llm');guard()
+                    identities=set()
+                    for row in rows:
+                        identity=(row['provider'],row['model'])
+                        if identity in identities:raise HTTPException(409,'模型目录出现重复的同供应商同型号条目；本次读取已停止，已有目录未覆盖，请核对目录数据后重新读取。')
+                        identities.add(identity)
                     eligible=[r for r in rows if r['selectable']]
                     eligible.sort(key=lambda r:(r['provider']!=task['configuration']['dify_model_provider'] or r['model']!=task['configuration']['dify_model']))
                     snap['models_truncated']=len(eligible)>6
                     for row in eligible[:6]:
                         guard()
-                        try:row['rules']=parameter_metadata(await adapter.model_parameters(provider_path(row['provider']),row['model']));row['rules_status']='observed'
+                        try:
+                            rules=parameter_metadata(await adapter.model_parameters(provider_path(row['provider']),row['model']))
+                            names=set()
+                            for rule in rules:
+                                if rule['name'] in names:raise HTTPException(409,'模型参数规则出现重复参数名；本次读取已停止，已有目录未覆盖，请核对参数规则后重新读取。')
+                                names.add(rule['name'])
+                            row['rules']=rules;row['rules_status']='observed'
                         except (DifyError,ValueError) as exc:row['rules']=[];row['rules_status']='failed';snap['errors'].append(safe_text(f"参数读取失败 {row['model']}：{exc}"))
                         snap['models'].append(row)
                 except DifyError as exc:snap['errors'].append(safe_text('模型目录读取失败：'+str(exc)))
