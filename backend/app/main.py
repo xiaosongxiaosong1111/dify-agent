@@ -32,7 +32,7 @@ from .providers import call_model, checked_url, extract_json, ProviderError
 from .planning import draft_plan, PlanningStopped, validate_pricing, _json_syntax_diagnostic
 from .dify import DifyClient, DifyError
 from .workflow_waiting import DifyPaused,receipt as paused_receipt,WorkflowWaiting
-from .model_parameters import validate_model_parameters, needs_task_model
+from .model_parameters import validate_model_parameters, needs_task_model, json_value_equal
 from .conversation import memory_configuration
 from .knowledge import KnowledgeManager
 from .resources import MODEL_TYPES, models_metadata, parameter_metadata, datasets_metadata, provider_path
@@ -86,7 +86,7 @@ async def lifespan(application):
     yield
 
 
-app = FastAPI(title="Sierra 本机工作台", version="0.453.0", lifespan=lifespan)
+app = FastAPI(title="Sierra 本机工作台", version="0.454.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:8765", "http://localhost:8765"], allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type"], expose_headers=["X-Sierra-Settings-Source"])
 
 REQ_KEYS = ("goal", "audience", "input", "output", "rules", "knowledge", "exceptions", "tests")
@@ -466,7 +466,7 @@ def patch_task(item_id: str, payload: dict):
                 memory_configuration(task["app_type"],changes["configuration"])
             except ValueError as exc:
                 raise HTTPException(422,str(exc)) from exc
-        if any(changes[k] != task[k] for k in allowed):
+        if any(not json_value_equal(changes[k], task[k]) for k in allowed):
             invalidate(task, "修改前保存", preserve_requirements=changes["requirements"] == task["requirements"])
             for key in allowed:
                 task[key] = changes[key]

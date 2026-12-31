@@ -10,7 +10,7 @@ from .dify import DifyClient,DifyError
 from .conversation import memory_configuration
 from .intake import summary as intake_summary,require_ready as require_intake
 from .run_diagnostics import safe_text
-from .model_parameters import needs_task_model
+from .model_parameters import needs_task_model,json_value_equal
 
 from .discussion_mode import requirement_user
 
@@ -204,7 +204,7 @@ class ConfigurationManager:
         diffs=[]
         if record:
             for row in record['candidate']['reasons']:
-                field=row['field'];diffs.append({**row,'before':record['before'][field],'after':record['candidate']['configuration'][field],'changed':record['before'][field]!=record['candidate']['configuration'][field]})
+                field=row['field'];diffs.append({**row,'before':record['before'][field],'after':record['candidate']['configuration'][field],'changed':not json_value_equal(record['before'][field],record['candidate']['configuration'][field])})
         return {'revision':task['revision'],'snapshot':snap,'snapshot_current':current,'discovery':self.h.store.get('configuration_discovery',task['id']),'record':record,'stale':stale,'diffs':diffs,'can_adopt':bool(record and record['status']=='proposed' and not stale and current and not record['candidate']['open_issues'] and any(d['changed'] for d in diffs)),'history':[{'id':r['id'],'status':r['status'],'origin_revision':r['origin_revision'],'created_at':r['created_at'],'applied_revision':r.get('applied_revision')} for r in records],'scope_note':'方案是本任务全局配置建议；检索为 multiple／Top K、关闭重排与阈值。节点级模型、复杂检索和凭据自动配置尚未支持。采纳只写本地配置，不执行 Dify 资源操作，也不代表已验证交付。'}
 
     def knowledge_preparations(self, task):
@@ -281,7 +281,7 @@ class ConfigurationManager:
                 if not payload.acknowledge_changes:raise HTTPException(422,'请明确接受所有字段的修改前后内容及影响。')
                 if record['resource_warnings'] and not payload.acknowledge_unverified_resources:raise HTTPException(422,'请明确接受用户填写资源尚未验证的限制，不能当作实际可用。')
                 patch=record['candidate']['configuration']
-                if 'mock_dependencies' in patch and patch['mock_dependencies']!=task['configuration']['mock_dependencies'] and not payload.acknowledge_mock_changes:raise HTTPException(422,'模拟依赖改变体验与交付范围，请单独明确接受。')
+                if 'mock_dependencies' in patch and not json_value_equal(patch['mock_dependencies'],task['configuration']['mock_dependencies']) and not payload.acknowledge_mock_changes:raise HTTPException(422,'模拟依赖改变体验与交付范围，请单独明确接受。')
                 h.invalidate(task,'集中配置方案采纳前保存',preserve_requirements=True);task['configuration'].update(copy.deepcopy(patch))
                 if task.get('workflow_plan') or task.get('agent_plan'):task['plan_stale']=True
                 record.update(status='adopted',applied_revision=task['revision'],adopted_at=h.now(),acknowledgements={'changes':True,'unverified_resources':payload.acknowledge_unverified_resources,'mock_changes':payload.acknowledge_mock_changes});h.store.put_many([('task',item_id,task),('configuration_proposal',record['id'],record)])

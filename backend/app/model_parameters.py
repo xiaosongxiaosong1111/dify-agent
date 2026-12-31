@@ -3,6 +3,23 @@ import math
 import re
 import copy
 
+def json_value_equal(left, right):
+    """Compare JSON values: booleans never equal numbers; numbers compare numerically."""
+    if isinstance(left, bool) or isinstance(right, bool):
+        return isinstance(left, bool) and isinstance(right, bool) and left == right
+    if left is None or right is None:
+        return left is None and right is None
+    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+        return left == right
+    if isinstance(left, str) and isinstance(right, str):
+        return left == right
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(json_value_equal(left[key], right[key]) for key in left)
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(json_value_equal(a, b) for a, b in zip(left, right))
+    return False
+
+
 def validate_model_parameters(parameters):
     if not isinstance(parameters,dict) or len(parameters)>30:
         raise ValueError('模型扩展参数必须为最多 30 项的对象。')
