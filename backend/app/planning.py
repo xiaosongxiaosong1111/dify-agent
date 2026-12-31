@@ -26,7 +26,7 @@ def _json_syntax_diagnostic(error):
     if isinstance(error, JSONStructureLimitError):
         return 'JSON候选超出本机结构解析上限（根为0，最多60层），未截断、展开或采纳，也未追加模型调用。'
     if isinstance(error, JSONValueIntegrityError):
-        return 'JSON候选含非有限数或无法完整编码的文字／键；未替换、舍入、采纳或追加模型调用。'
+        return 'JSON候选含非有限数、会在JSON往返中损失的小数或无法完整编码的文字／键；未替换、舍入、采纳或追加模型调用。'
     if not isinstance(error, json.JSONDecodeError):
         return None
     reasons = {

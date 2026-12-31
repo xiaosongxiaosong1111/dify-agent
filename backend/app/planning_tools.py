@@ -3,8 +3,7 @@ import asyncio,copy,hashlib,time
 from decimal import Decimal
 from fastapi import HTTPException
 from .planning import PlanningStopped,reserve_cost,usage_cost
-from .providers import ProviderError
-from .provider_tool_probe import strict_json
+from .providers import ProviderError,extract_json
 from .planning_tool_protocol import NAME,SYSTEM_NOTE,arguments,encoded,pricing_messages,MAX_RESULT_BYTES
 from .node_guidance import lookup,provenance
 
@@ -20,16 +19,7 @@ def interrupt_receipts(operation):
 
 
 def candidate_value(text):
-    stripped=text.strip()
-    if stripped.startswith('```'):
-        lines=stripped.splitlines();stripped='\n'.join(lines[1:-1])
-    try:value=strict_json(stripped)
-    except ValueError:
-        a,b=stripped.find('{'),stripped.rfind('}')
-        if a<0 or b<a:raise ValueError()
-        value=strict_json(stripped[a:b+1])
-    if not isinstance(value,dict):raise ValueError()
-    return value
+    return extract_json(text)
 
 
 async def run(h,task,provider,key,messages,settings,operation,context,validate,checkpoint,guard,*,clock=time.monotonic):
@@ -101,7 +91,7 @@ async def run(h,task,provider,key,messages,settings,operation,context,validate,c
             packet,attempt=await call('answer',followup);receipt['final_text_received']=packet['kind']=='text';capture()
         if packet['kind']!='text':stop('invalid_tool_reply','未取得可核对终稿，不继续工具循环。')
         try:candidate=candidate_value(packet['text'])
-        except (ValueError,TypeError,RecursionError):stop('invalid_plan_format','本次规则工具规划未返回无重复键/非有限数的JSON计划，原文保留，不追加修复。')
+        except (ValueError,TypeError,RecursionError):stop('invalid_plan_format','本次规则工具规划未返回无重复键、非有限数、无损小数或完整编码的JSON计划，原文保留，不追加修复。')
         if 'error' in candidate:
             from .planning_decisions import summarize
             operation['decision_report']=summarize(candidate);attempt['status']='needs_decision';stop('needs_decision','模型说明仍需业务/资源决定，工具资料不是批准，未自动改方案。')

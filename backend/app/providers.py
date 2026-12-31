@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from urllib.parse import urlsplit
 import httpx
+from .plan_text_codec import wire_float
 
 
 class ProviderError(ValueError):
@@ -132,7 +133,7 @@ class JSONStructureLimitError(ValueError):
 
 class JSONValueIntegrityError(ValueError):
     def __init__(self):
-        super().__init__('模型JSON含非有限数或无法完整编码的文字或键，未替换、舍入或采纳。')
+        super().__init__('模型JSON含非有限数、会在JSON往返中损失的小数或无法完整编码的文字或键，未替换、舍入或采纳。')
 
 
 def _check_model_json_depth(value):
@@ -156,6 +157,13 @@ def _unique_json_object(pairs):
     return value
 
 
+def _model_json_float(text):
+    try:
+        return wire_float(text)
+    except ValueError:
+        raise JSONValueIntegrityError() from None
+
+
 def extract_json(text: str):
     stripped = text.strip()
     if stripped.startswith("```"):
@@ -163,10 +171,10 @@ def extract_json(text: str):
         stripped = "\n".join(lines[1:-1])
     try:
         try:
-            value = json.loads(stripped, object_pairs_hook=_unique_json_object)
+            value = json.loads(stripped, object_pairs_hook=_unique_json_object, parse_float=_model_json_float)
         except json.JSONDecodeError:
             start, end = stripped.find("{"), stripped.rfind("}")
-            value = json.loads(stripped[start:end + 1], object_pairs_hook=_unique_json_object)
+            value = json.loads(stripped[start:end + 1], object_pairs_hook=_unique_json_object, parse_float=_model_json_float)
     except RecursionError:
         raise JSONStructureLimitError() from None
     if not isinstance(value, dict):
