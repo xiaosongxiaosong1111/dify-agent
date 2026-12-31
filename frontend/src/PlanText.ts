@@ -1,14 +1,15 @@
 import {MISSING_BRANCH_MAX_TEXT,scanJsonPaths} from './missingBranch';
-export type PlanFieldIssue='duplicate'|'boundary';
+import {scanPlanNumberTokens} from './planNumberTokens';
+export type PlanFieldIssue='duplicate'|'boundary'|'number';
 export type PlanTextInspection=
  |{kind:'empty'}
  |{kind:'invalid'}
  |{kind:'field_issue';issue:PlanFieldIssue}
  |{kind:'ok';parsed:unknown};
 export function planFieldIssueMessage(issue:PlanFieldIssue):string{
- return issue==='duplicate'
-  ?'流程计划原文在同一对象内存在重复字段（含转义后同名），无法无损转换为对象；已停用图预览和节点结构编辑，不能直接保存为有效计划。请保留原文在高级 JSON 编辑器或后台只读检查中核对并修正。'
-  :'流程计划原文超过可靠扫描边界（文本过大或嵌套过深），无法安全核对字段；已停用图预览和节点结构编辑，不能直接保存为有效计划。请保留原文在高级 JSON 编辑器或后台只读检查中核对并修正。';
+ if(issue==='duplicate')return '流程计划原文在同一对象内存在重复字段（含转义后同名），无法无损转换为对象；已停用图预览和节点结构编辑，不能直接保存为有效计划。请保留原文在高级 JSON 编辑器或后台只读检查中核对并修正。';
+ if(issue==='number')return '流程计划原文包含无法被浏览器精确回读的数字（例如小数舍入或非零数变为 0），直接转换或结构编辑会改变数值；已停用图预览和节点结构编辑，不能直接保存为有效计划。请保留原文在高级 JSON 编辑器或后台只读检查中核对并修正。';
+ return '流程计划原文超过可靠扫描边界（文本过大或嵌套过深），无法安全核对字段；已停用图预览和节点结构编辑，不能直接保存为有效计划。请保留原文在高级 JSON 编辑器或后台只读检查中核对并修正。';
 }
 export function inspectPlanText(text:unknown):PlanTextInspection{
  if(typeof text!=='string'||!text.trim())return {kind:'empty'};
@@ -20,6 +21,8 @@ export function inspectPlanText(text:unknown):PlanTextInspection{
   if(scanned.limited||scanned.error==='JSON 嵌套超过限制')return {kind:'field_issue',issue:'boundary'};
   if(scanned.error.startsWith('存在重复键'))return {kind:'field_issue',issue:'duplicate'};
  }
+ const numbers=scanPlanNumberTokens(text);
+ if(!numbers.ok||numbers.lossy)return {kind:'field_issue',issue:numbers.ok?'number':'boundary'};
  return {kind:'ok',parsed};
 }
 export function unsafePlanNumbers(value:unknown):boolean{
