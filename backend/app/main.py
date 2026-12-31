@@ -86,7 +86,7 @@ async def lifespan(application):
     yield
 
 
-app = FastAPI(title="Sierra 本机工作台", version="0.451.0", lifespan=lifespan)
+app = FastAPI(title="Sierra 本机工作台", version="0.452.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:8765", "http://localhost:8765"], allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type"], expose_headers=["X-Sierra-Settings-Source"])
 
 REQ_KEYS = ("goal", "audience", "input", "output", "rules", "knowledge", "exceptions", "tests")
@@ -2538,6 +2538,30 @@ def require_resource_connection(env):
         raise HTTPException(409, "读取期间环境配置变化，请刷新后重新读取资源。")
 
 
+def require_unique_identities(rows, key, message):
+    seen = set()
+    for row in rows:
+        value = key(row)
+        if value in seen:
+            raise HTTPException(409, message)
+        seen.add(value)
+
+
+def require_model_identities(rows):
+    require_unique_identities(rows, lambda row: (row["provider"], row["model"]),
+                              "模型目录包含重复或相互冲突的供应商标识与模型标识，已拒绝本次结果；请核对 Dify 实例模型配置后重新读取。")
+
+
+def require_parameter_identities(rules):
+    require_unique_identities(rules, lambda rule: rule["name"],
+                              "模型参数规则包含重复或相互冲突的参数名，已拒绝本次结果；请核对 Dify 实例模型参数配置后重新读取。")
+
+
+def require_dataset_identities(rows):
+    require_unique_identities(rows, lambda row: row["id"],
+                              "知识库目录包含重复或相互冲突的知识库标识，已拒绝本次结果；请核对 Dify 实例知识库配置后重新读取。")
+
+
 @app.get("/api/environments/{item_id}/models")
 async def list_dify_models(item_id: str, model_type: str = "llm"):
     if model_type not in MODEL_TYPES:
@@ -2545,6 +2569,7 @@ async def list_dify_models(item_id: str, model_type: str = "llm"):
     env = resource_environment(item_id)
     try:
         rows = models_metadata(await DifyClient(env, store).models(model_type), model_type)
+        require_model_identities(rows)
     except DifyError as exc:
         if exc.code == 'environment_changed':
             raise HTTPException(409, "读取期间环境配置变化，请刷新后重新读取资源。") from exc
@@ -2565,10 +2590,12 @@ async def dify_model_parameters(item_id: str, provider: str, model: str):
     try:
         adapter = DifyClient(env, store)
         rows = models_metadata(await adapter.models("llm"), "llm")
+        require_model_identities(rows)
         choice = next((r for r in rows if r["provider"] == provider and r["model"] == model), None)
         if not choice or not choice["selectable"]:
             raise HTTPException(422, "所选模型不在当前可用 chat 模型目录中，请重新读取并选择。")
         rules = parameter_metadata(await adapter.model_parameters(path, model))
+        require_parameter_identities(rules)
     except DifyError as exc:
         if exc.code == 'environment_changed':
             raise HTTPException(409, "读取期间环境配置变化，请刷新后重新读取资源。") from exc
@@ -2588,6 +2615,7 @@ async def list_datasets(item_id: str, page: int = 1, limit: int = 100, source: s
         adapter = DifyClient(env, store)
         payload = await (adapter.console_datasets(page, limit) if source == "console" else adapter.datasets(page, limit))
         result = datasets_metadata(payload)
+        require_dataset_identities(result["data"])
     except DifyError as exc:
         if exc.code == 'environment_changed':
             raise HTTPException(409, "读取期间环境配置变化，请刷新后重新读取资源。") from exc
