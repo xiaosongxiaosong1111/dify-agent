@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
 
 from .dify import DifyError
 from .dsl_roundtrip import digest, parse
+from .publication_pause import DispatchGuard, DispatchPaused
 
 KIND = 'workflow_publication'
 NOTE = '只发布已核对的新应用；不创建Key、不试跑。Dify发布接口没有草稿条件锁，核对与发布之间仍可能发生外部编辑；返回后另核对发布图，不代表业务验收。'
@@ -129,16 +130,19 @@ def register(h):
         if task.get('status') == 'paused': raise HTTPException(409, '任务已暂停，未派发发布。')
         return task, env, graph
 
-    async def remote(client, app, graph, app_type):
+    async def remote(client, app, graph, app_type, guard):
         if app_type == 'advanced-chat':
+            guard.check()
             details = await client.request('GET', '/console/api/apps/' + app, credential='console_token')
             if not isinstance(details, dict) or details.get('id') != app or details.get('mode') != app_type:
                 raise HTTPException(409, '平台App身份或Chatflow类型不匹配，未核对草稿或发布。')
+        guard.check()
         draft = await client.request('GET', f'/console/api/apps/{app}/workflows/draft', credential='console_token')
         if not isinstance(draft, dict) or not isinstance(draft.get('hash'), str) or not draft['hash']:
             raise HTTPException(422, '无法核对Dify原生草稿hash，未发布。')
         if digest(core(draft)) != digest(graph):
             raise HTTPException(409, 'Dify草稿与本机成果不同，请先核对手工修改；未发布。')
+        guard.check()
         try:
             published = await client.published_workflow(app)
         except DifyError as exc:
@@ -161,8 +165,13 @@ def register(h):
             if task.get('status') == 'paused': raise HTTPException(409, '任务已暂停，请先明确恢复。')
             proposal_id = str(uuid.uuid4())
             binding, env, graph = source(task, payload.recovery_id, proposal_id)
+            guard = DispatchGuard(h.store, task, '任务已暂停或状态代际变化，已停止发布前核对；未派发发布。')
         try:
-            draft = await remote(h.DifyClient(env, h.store), binding['app_id'], graph, binding['app_type'])
+            client = h.DifyClient(env, h.store)
+            guard.install(client)
+            draft = await remote(client, binding['app_id'], graph, binding['app_type'], guard)
+        except DispatchPaused as exc:
+            raise HTTPException(409, exc.message) from None
         except DifyError as exc:
             from .console_failures import error_message, code
             raise HTTPException(502, '发布前只读核对未通过。' + error_message(exc) + ' 未发送发布。', headers={'X-Sierra-Dify-Code':code(exc)}) from None
@@ -195,6 +204,7 @@ def register(h):
                     or row['expires_at'] < time.time() or payload.confirm_publish is not True):
                 raise HTTPException(409, '发布核对不存在、已使用、过期或未明确同意；请重新核对。')
             task, env, graph = check(item_id, row['binding'])
+            guard = DispatchGuard(h.store, task, '任务已暂停或状态代际变化，已停止发布前核对；未派发发布。')
             record = {'id': str(uuid.uuid4()), 'kind': 'publish', 'revision': payload.revision,
                       'environment_id': env['id'], 'app_id': row['app_id'], 'status': 'pending',
                       'created_at': h.now(), 'publication_id': row['id'], 'error': ''}
@@ -202,7 +212,8 @@ def register(h):
             row.update(state='checking'); h.store.put(KIND, row['id'], row)
         try:
             client = h.DifyClient(env, h.store)
-            draft = await remote(client, row['app_id'], graph, row['binding']['app_type'])
+            guard.install(client)
+            draft = await remote(client, row['app_id'], graph, row['binding']['app_type'], guard)
             with h.store.lock:
                 check(item_id, row['binding'])
                 if digest(draft) != row['draft_digest']:
@@ -218,9 +229,11 @@ def register(h):
                 next(r for r in current['runs'] if r['id'] == record['id']).update(record)
                 h.store.put_many([(KIND, row['id'], row), ('task', item_id, current)] + recovery_change)
             # Dify 1.17.1 has no conditional hash parameter on this endpoint.
+            guard.check()
             await client.request('POST', f"/console/api/apps/{row['app_id']}/workflows/publish",
                                  credential='console_token', json={'marked_name': 'Sierra r' + str(payload.revision),
                                  'marked_comment': 'Explicit current-revision publication ' + row['id']})
+            guard.check()
             published = await client.published_workflow(row['app_id'])
             try:
                 published_id = str(uuid.UUID(published['id']))
@@ -243,6 +256,10 @@ def register(h):
             row.update(state='unknown' if row['write_attempted'] else 'failed',
                        message='发布可能已执行，请到Dify核对；禁止自动重发。' if row['write_attempted'] else '发布前核对失败，未派发发布；请刷新后重新核对。')
             finish(item_id, row, record, success=False)
+            if isinstance(exc, DispatchPaused):
+                if row['write_attempted']:
+                    raise HTTPException(502, row['message']) from None
+                raise HTTPException(409, exc.message) from None
             if isinstance(exc, HTTPException) and not row['write_attempted']: raise
             if not isinstance(exc, Exception): raise
             raise HTTPException(502, row['message']) from None

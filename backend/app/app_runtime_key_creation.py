@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
 from .dsl_roundtrip import digest
 from .dify import DifyError
 from . import console_failures
+from .publication_pause import DispatchGuard, DispatchPaused
 
 KIND = 'app_runtime_key_creation'
 ACTIVE = {'checking', 'creating'}
@@ -105,16 +106,21 @@ def register(h):
                     or row.get('state') != 'prepared' or row.get('expires_at', 0) < time.time() or payload.confirm_create_and_bind is not True):
                 raise HTTPException(409, '方案已失效、已使用或未明确确认，未派发创建。')
             task, env = check(row); idle(env['id'])
+            guard = DispatchGuard(h.store, task, '任务已暂停或状态代际变化，已停止Key创建核对；未发送创建。')
             row.update(state='checking'); h.store.put(KIND, row['id'], row)
         key = ''; old_key = ''
         try:
             adapter = h.DifyClient(env, h.store); app = row['app_id']; path = '/console/api/apps/' + app + '/api-keys'
+            guard.install(adapter)
+            guard.check()
             workspace = await adapter.workspace()
             if not isinstance(workspace, dict) or workspace.get('id') != row['workspace_id']:
                 raise HTTPException(409, '原工作空间不匹配，未创建Key。')
+            guard.check()
             details = await adapter.request('GET', '/console/api/apps/' + app, credential='console_token')
             if not isinstance(details, dict) or details.get('id') != app or details.get('mode') != row['binding']['app_type']:
                 raise HTTPException(409, '平台App身份或类型不匹配，未创建Key。')
+            guard.check()
             keys = await adapter.request('GET', path, credential='console_token')
             if not isinstance(keys, dict) or not isinstance(keys.get('data'), list):
                 raise HTTPException(502, '无法核对现有运行Key，未创建。')
@@ -122,13 +128,17 @@ def register(h):
             with h.store.lock:
                 check(row)
                 row.update(state='creating', write_attempted=True); h.store.put(KIND, row['id'], row)
+            guard.check()
             result = await adapter.request('POST', path, credential='console_token', json={})
+            guard.check()
             if not isinstance(result, dict): raise ValueError()
             key = result.get('token'); key_id = result.get('id')
             if (not isinstance(key, str) or not re.fullmatch(r'app-[A-Za-z0-9_-]{8,256}', key) or not isinstance(key_id, str) or str(uuid.UUID(key_id)) != key_id): raise ValueError()
+            guard.check()
             after = await adapter.request('GET', path, credential='console_token')
             if (not isinstance(after, dict) or not isinstance(after.get('data'), list)
                     or len(after['data']) != 1 or sum(isinstance(k, dict) and k.get('id') == key_id and k.get('token') == key for k in after['data']) != 1): raise ValueError()
+            guard.check()
             with h.store.lock:
                 task, current = check(row)
                 if h.store.get(KIND, row['id']).get('state') != 'creating': raise ValueError()
@@ -153,6 +163,10 @@ def register(h):
                 row['diagnostic_code'] = console_failures.code(exc)
                 row['message'] += ' ' + console_failures.error_message(exc)
             h.store.put(KIND, row['id'], row)
+            if isinstance(exc, DispatchPaused):
+                if row['write_attempted']:
+                    raise HTTPException(502, row['message']) from None
+                raise HTTPException(409, exc.message) from None
             if isinstance(exc, HTTPException) and not row['write_attempted']: raise
             if not isinstance(exc, Exception): raise
             raise HTTPException(502, row['message']) from None
