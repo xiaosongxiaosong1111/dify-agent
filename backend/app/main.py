@@ -86,7 +86,7 @@ async def lifespan(application):
     yield
 
 
-app = FastAPI(title="Sierra 本机工作台", version="0.455.0", lifespan=lifespan)
+app = FastAPI(title="Sierra 本机工作台", version="0.456.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:8765", "http://localhost:8765"], allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type"], expose_headers=["X-Sierra-Settings-Source"])
 
 REQ_KEYS = ("goal", "audience", "input", "output", "rules", "knowledge", "exceptions", "tests")
@@ -628,14 +628,14 @@ run_input_router=APIRouter(route_class=RunInputRoute)
 
 @plan_editor_router.post("/api/tasks/{item_id}/plan")
 async def update_plan(item_id: str, payload: PlanRequest, request:Request):
-    from .plan_text_codec import parse,render,unique
+    from .plan_text_codec import parse,render,unique,wire_float
     try:
         raw=await request.body()
         if len(raw)>4_100_000:raise ValueError()
-        body=json.loads(raw,object_pairs_hook=unique,parse_constant=lambda _:(_ for _ in ()).throw(ValueError()))
+        body=json.loads(raw,object_pairs_hook=unique,parse_float=wire_float,parse_constant=lambda _:(_ for _ in ()).throw(ValueError()))
         json.dumps(body,allow_nan=False)
         if sum(key in body for key in ('plan','plan_text'))!=1 or (payload.plan is None)==(payload.plan_text is None):raise ValueError()
-        value=parse(payload.plan_text) if payload.plan_text is not None else parse(json.dumps(payload.plan,ensure_ascii=False,allow_nan=False,separators=(',',':')))
+        value=parse(payload.plan_text) if payload.plan_text is not None else parse(json.dumps(body['plan'],ensure_ascii=False,allow_nan=False,separators=(',',':')))
         from .plan_field_text import normalize, ERROR as FIELD_TEXT_ERROR
         try:value=normalize(value)
         except ValueError:raise HTTPException(422,FIELD_TEXT_ERROR) from None
