@@ -86,7 +86,7 @@ async def lifespan(application):
     yield
 
 
-app = FastAPI(title="Sierra 本机工作台", version="0.447.0", lifespan=lifespan)
+app = FastAPI(title="Sierra 本机工作台", version="0.448.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:8765", "http://localhost:8765"], allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type"], expose_headers=["X-Sierra-Settings-Source"])
 
 REQ_KEYS = ("goal", "audience", "input", "output", "rules", "knowledge", "exceptions", "tests")
@@ -1375,8 +1375,13 @@ def _online_environment_identity(env):
 async def capture_dsl_reference(item_id:str,payload:DslReferenceRequest):
     from .dsl_roundtrip import parse
     online_identity=None
+    capture_paused_message='读取 DSL 期间任务已暂停或状态代际变化；本次未保存或覆盖引用，未修改任务状态，请恢复后主动重试。'
+    class CaptureDispatchPaused(Exception):
+        pass
     with store.lock:
-        task=copy.deepcopy(get_task(item_id));require_idle(task);require_revision(task,payload.revision)
+        task=copy.deepcopy(get_task(item_id))
+        admitted_id=task.get('id');admitted_generation=task.get('pause_generation',0);admitted_paused=task.get('status')=='paused'
+        require_idle(task);require_revision(task,payload.revision)
         prior=(task.get('dsl_reference') or {}).get('id')
         origin_fingerprint=dsl_source_fingerprint(task)
         selected_run=None;source_identity=None
@@ -1400,6 +1405,14 @@ async def capture_dsl_reference(item_id:str,payload:DslReferenceRequest):
             if prior_app and app_id and prior_app!=app_id:note+=' 本次按任务最新可信导入记录选择较新的应用来源；旧引用保留但不作为本次来源。'
             source_identity=_source_identity(selected_run,app_id)
             if task.get('environment_id'):online_identity=_online_environment_identity(store.get('environment',task['environment_id']))
+    def capture_paused(current):
+        return (current.get('id')!=admitted_id
+                or current.get('pause_generation',0)!=admitted_generation
+                or (current.get('status')=='paused' and not admitted_paused))
+    def capture_paused_now():
+        with store.lock:return capture_paused(get_task(item_id))
+    def capture_dispatch_guard(stage):
+        if capture_paused_now():raise CaptureDispatchPaused()
     env=None
     if payload.content is None:
         if not app_id:raise HTTPException(422,'当前任务没有真实导入应用；可上传当前实际导出的 YAML 文件，不能假造源 App ID。')
@@ -1410,13 +1423,22 @@ async def capture_dsl_reference(item_id:str,payload:DslReferenceRequest):
             if env.get('version')!=TARGET_DIFY_VERSION:raise HTTPException(422,f"当前适配基线为 Dify {TARGET_DIFY_VERSION}，请核对环境实际版本。")
         else:env=environment(task)
         if [env['base_url'],env['version']]!=origin_fingerprint:raise HTTPException(409,'读取前来源环境地址或版本已变化，请重新读取。')
-        try:content=await DifyClient(env,store).export_dsl(app_id)
+        if capture_paused_now():raise HTTPException(409,capture_paused_message)
+        try:
+            client=DifyClient(env,store)
+            setter=getattr(client,'set_dispatch_guard',None)
+            if callable(setter):setter(capture_dispatch_guard)
+            content=await client.export_dsl(app_id)
+        except CaptureDispatchPaused:raise HTTPException(409,capture_paused_message) from None
         except DifyError as exc:raise HTTPException(502,str(exc)) from exc
     else:content=payload.content
+    if capture_paused_now():raise HTTPException(409,capture_paused_message)
     try:current=parse(content,task['app_type'])
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
     with store.lock:
-        latest=get_task(item_id);require_idle(latest);require_revision(latest,payload.revision)
+        latest=get_task(item_id)
+        if capture_paused(latest):raise HTTPException(409,capture_paused_message)
+        require_idle(latest);require_revision(latest,payload.revision)
         if latest.get('environment_id')!=task.get('environment_id') or (latest.get('dsl_reference') or {}).get('id')!=prior:raise HTTPException(409,'读取期间来源或环境已变化，请重新读取。')
         if payload.content is None and task.get('environment_id'):
             latest_env=store.get('environment',task['environment_id'])
