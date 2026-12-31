@@ -86,7 +86,7 @@ async def lifespan(application):
     yield
 
 
-app = FastAPI(title="Sierra 本机工作台", version="0.454.0", lifespan=lifespan)
+app = FastAPI(title="Sierra 本机工作台", version="0.455.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:8765", "http://localhost:8765"], allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type"], expose_headers=["X-Sierra-Settings-Source"])
 
 REQ_KEYS = ("goal", "audience", "input", "output", "rules", "knowledge", "exceptions", "tests")
@@ -598,7 +598,7 @@ def store_plan(item_id, revision, plan, source, *, planning_run=None):
         if not result["valid"]:
             raise HTTPException(422, "流程计划检查失败：" + "; ".join(result["errors"]))
         plan_key = "agent_plan" if task["app_type"] == "agent" else "workflow_plan"
-        if task.get(plan_key) == plan and not task.get("plan_stale"):
+        if version_restore.equal(task.get(plan_key), plan) and not task.get("plan_stale"):
             return task
         from .iteration_outcomes import requires_requirement_review
         batch_contract_changed = task['app_type']=='workflow' and requires_requirement_review(task.get('workflow_plan'),plan)
